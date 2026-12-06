@@ -15,7 +15,7 @@ body{
   font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Meiryo",sans-serif;
   -webkit-tap-highlight-color:transparent;
 }
-button,input{font:inherit;color:inherit}
+button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;-webkit-appearance:none;appearance:none}
 .app{max-width:640px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;overflow-x:clip}
 [hidden]{display:none!important}
@@ -24,29 +24,28 @@ button{cursor:pointer;-webkit-appearance:none;appearance:none}
 .hdr-t{flex:1;min-width:0}
 .hdr-t h1{font-size:17px;font-weight:900;line-height:1.3}
 .hdr-t p{font-size:11.5px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hbtn{flex-shrink:0;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;font-size:12.5px;font-weight:700}
+.hbtn{flex-shrink:0;height:36px;padding:0 12px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;font-size:13px;font-weight:700}
 .hbtn:disabled{opacity:.45}
 
 main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .card{background:var(--card);border-radius:14px;padding:14px;box-shadow:0 1px 2px rgba(15,35,66,.07);min-width:0}
 
-/* login */
-.login h2{font-size:16px;color:var(--primary);margin-bottom:6px}
-.login p{font-size:13px;color:var(--muted);margin-bottom:12px}
-.login input[type=checkbox]{width:18px;height:18px;flex:0 0 auto}
-.login input[type=password]{width:100%;font-size:22px;letter-spacing:.3em;text-align:center;padding:12px;border:2px solid #cbd5e1;border-radius:10px;outline:none}
-.login input[type=password]:focus{border-color:var(--primary)}
-.login label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin:10px 0 12px}
-.err{color:var(--danger);font-size:13px;font-weight:700;margin-top:8px;word-break:break-word}
-
-/* chips */
-.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
-.chips::-webkit-scrollbar{display:none}
-.chips:empty{display:none}
-.chip{flex:0 0 auto;padding:7px 15px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;font-size:14px;font-weight:800;white-space:nowrap}
-.chip.sm{padding:5px 12px;font-size:12.5px}
-.chip.active{background:var(--primary);color:#fff;border-color:var(--primary)}
-.filters{display:flex;flex-direction:column;gap:6px}
+/* pickers */
+.pick{display:flex;flex-direction:column;gap:10px}
+.pick-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pk label{display:block;font-size:12px;font-weight:800;color:var(--muted);margin-bottom:3px}
+.pk select{
+  width:100%;height:48px;padding:0 36px 0 12px;font-size:16px;font-weight:800;
+  border:2px solid #cbd5e1;border-radius:10px;background:#fff;outline:none;
+  -webkit-appearance:none;appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,#64748b 50%),linear-gradient(135deg,#64748b 50%,transparent 50%);
+  background-position:calc(100% - 18px) 21px,calc(100% - 12px) 21px;background-size:6px 6px;background-repeat:no-repeat;
+  text-overflow:ellipsis;
+}
+.pk select:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(15,35,66,.12)}
+.pk select:disabled{background-color:#f8fafc;color:#94a3b8}
+.nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.nav .btn{height:40px;font-size:13.5px}
 
 /* form */
 .form{border:2px solid var(--line)}
@@ -124,69 +123,60 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
   <header class="hdr">
     <div class="hdr-t">
       <h1>得点入力</h1>
-      <p id="subTitle">練習大会 ライブ中継・速報</p>
+      <p id="subTitle">読み込み中…</p>
     </div>
-    <button id="reloadBtn" class="hbtn" type="button" hidden>更新</button>
-    <button id="logoutBtn" class="hbtn" type="button" hidden>ログアウト</button>
+    <button id="reloadBtn" class="hbtn" type="button">更新</button>
   </header>
 
   <main>
-    <!-- ログイン -->
-    <section id="loginView" class="card login">
-      <h2>入力用PINを入力</h2>
-      <p>記録係・審判用の画面です。PINは「配信設定」シートで管理しています。</p>
-      <form id="loginForm" autocomplete="off">
-        <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="PIN">
-        <label><input id="rememberPin" type="checkbox" checked> この端末に記憶する</label>
-        <button id="loginBtn" class="btn btn-main" type="submit" style="width:100%">入力を始める</button>
-        <div id="loginErr" class="err" hidden></div>
-      </form>
+    <!-- 組 → 種目 → 選手 の選択 -->
+    <section class="card pick">
+      <div class="pick-row">
+        <div class="pk"><label for="selGroup">組</label><select id="selGroup"></select></div>
+        <div class="pk"><label for="selEvent">種目</label><select id="selEvent"></select></div>
+      </div>
+      <div class="pk"><label for="selAthlete">選手</label><select id="selAthlete"></select></div>
+      <div class="nav">
+        <button id="prevBtn" class="btn" type="button">◀ 前の選手</button>
+        <button id="nextBtn" class="btn" type="button">次の選手 ▶</button>
+      </div>
     </section>
 
     <!-- 入力 -->
-    <div id="mainView" hidden>
-      <div style="display:flex;flex-direction:column;gap:12px">
-        <div class="filters">
-          <div id="eventChips" class="chips" role="group" aria-label="種目"></div>
-          <div id="groupChips" class="chips" role="group" aria-label="班"></div>
-        </div>
-
-        <section id="formCard" class="card form">
-          <div id="selEmpty" class="sel-empty">下の一覧から選手を選んでください</div>
-          <div id="selBox" hidden>
-            <div class="sel-head">
-              <div style="min-width:0">
-                <div id="selMeta" class="sel-meta"></div>
-                <div id="selName" class="sel-name"></div>
-                <div id="selTeam" class="sel-team"></div>
-              </div>
-              <span id="selState" class="sel-state"></span>
-            </div>
-            <form id="scoreForm" autocomplete="off">
-              <div class="grid">
-                <div class="fld"><label for="fD">D スコア</label><input id="fD" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
-                <div class="fld"><label for="fE">E スコア</label><input id="fE" inputmode="decimal" enterkeyhint="next" placeholder="0.000"></div>
-                <div class="fld"><label for="fND">ND（減点）</label><input id="fND" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
-                <div class="fld"><label for="fSB">SB（加点）</label><input id="fSB" inputmode="decimal" enterkeyhint="done" placeholder="0.0"></div>
-              </div>
-              <div class="total">
-                <span>決定点</span>
-                <div><b id="totalOut">-</b><small>D + E − ND + SB</small></div>
-              </div>
-              <div class="acts">
-                <button id="saveBtn" class="btn btn-main" type="submit">確定して速報に反映</button>
-                <button id="skipBtn" class="btn" type="button">棄権にする</button>
-                <button id="clearBtn" class="btn btn-danger" type="button">採点を取り消す</button>
-              </div>
-            </form>
+    <section id="formCard" class="card form">
+      <div id="selEmpty" class="sel-empty">組・種目・選手を選んでください</div>
+      <div id="selBox" hidden>
+        <div class="sel-head">
+          <div style="min-width:0">
+            <div id="selMeta" class="sel-meta"></div>
+            <div id="selName" class="sel-name"></div>
+            <div id="selTeam" class="sel-team"></div>
           </div>
-        </section>
-
-        <div class="list-h"><span id="listTitle">選手一覧</span><small id="listCount"></small></div>
-        <div id="list" class="list"></div>
-        <div style="font-size:11.5px;color:var(--muted);text-align:right" id="loadedAt"></div>
+          <span id="selState" class="sel-state"></span>
+        </div>
+        <form id="scoreForm" autocomplete="off">
+          <div class="grid">
+            <div class="fld"><label for="fD">D スコア</label><input id="fD" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
+            <div class="fld"><label for="fE">E スコア</label><input id="fE" inputmode="decimal" enterkeyhint="next" placeholder="0.000"></div>
+            <div class="fld"><label for="fND">ND（減点）</label><input id="fND" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
+            <div class="fld"><label for="fSB">SB（加点）</label><input id="fSB" inputmode="decimal" enterkeyhint="done" placeholder="0.0"></div>
+          </div>
+          <div class="total">
+            <span>決定点</span>
+            <div><b id="totalOut">-</b><small>D + E − ND + SB</small></div>
+          </div>
+          <div class="acts">
+            <button id="saveBtn" class="btn btn-main" type="submit">確定して速報に反映</button>
+            <button id="skipBtn" class="btn" type="button">棄権にする</button>
+            <button id="clearBtn" class="btn btn-danger" type="button">採点を取り消す</button>
+          </div>
+        </form>
       </div>
-    </div>
+    </section>
+
+    <div class="list-h"><span id="listTitle">選手一覧</span><small id="listCount"></small></div>
+    <div id="list" class="list"><div class="empty">読み込み中…</div></div>
+    <div style="font-size:11.5px;color:var(--muted);text-align:right" id="loadedAt"></div>
   </main>
 
   <footer class="ftr">鯖江高校体操部作成</footer>
@@ -207,21 +197,19 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
 (function () {
   'use strict';
 
-  var PIN_KEY = 'liveScore.entryPin';
   var AUTO_REFRESH_MS = 20000;
+  var PREF_KEY = 'liveScore.entryPrefs'; // 最後に選んだ組・種目を記憶
 
   var $ = function (id) { return document.getElementById(id); };
   var state = {
-    pin: '',
     data: null,
-    eventFilter: '',
-    groupFilter: 'all',
-    selKey: '',       // row + '|' + name
+    group: 'all',
+    event: '',
+    selKey: '',   // row + '|' + name
     dirty: false,
     busy: false
   };
   var toastTimer = null;
-  var refreshTimer = null;
 
   /* ---------- utils ---------- */
   function esc(s) {
@@ -243,8 +231,12 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
     arr.forEach(function (v) { if (v && !seen[v]) { seen[v] = 1; out.push(v); } });
     return out;
   }
-  function loadPin() { try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; } }
-  function savePin(p) { try { if (p) localStorage.setItem(PIN_KEY, p); else localStorage.removeItem(PIN_KEY); } catch (e) {} }
+  function loadPrefs() {
+    try { var p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); if (p.group) state.group = p.group; if (p.event) state.event = p.event; } catch (e) {}
+  }
+  function savePrefs() {
+    try { localStorage.setItem(PREF_KEY, JSON.stringify({ group: state.group, event: state.event })); } catch (e) {}
+  }
 
   function call(fn) {
     var args = Array.prototype.slice.call(arguments, 1);
@@ -260,7 +252,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
   function setBusy(b) {
     state.busy = b;
     $('busy').hidden = !b;
-    ['saveBtn', 'skipBtn', 'clearBtn', 'reloadBtn', 'loginBtn'].forEach(function (id) { $(id).disabled = b; });
+    ['saveBtn', 'skipBtn', 'clearBtn', 'reloadBtn'].forEach(function (id) { $(id).disabled = b; });
   }
   function toast(msg, ok) {
     var t = $('toast');
@@ -284,119 +276,118 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
       $('modalNo').onclick = function () { done(false); };
     });
   }
-
-  /* ---------- login ---------- */
-  function showLogin(msg) {
-    $('loginView').hidden = false;
-    $('mainView').hidden = true;
-    $('reloadBtn').hidden = true;
-    $('logoutBtn').hidden = true;
-    $('loginErr').hidden = !msg;
-    $('loginErr').textContent = msg || '';
-    clearInterval(refreshTimer);
-    setTimeout(function () { $('pinInput').focus(); }, 50);
-  }
-  function showMain() {
-    $('loginView').hidden = true;
-    $('mainView').hidden = false;
-    $('reloadBtn').hidden = false;
-    $('logoutBtn').hidden = false;
-    clearInterval(refreshTimer);
-    refreshTimer = setInterval(function () {
-      if (!document.hidden && !state.busy && $('modal').hidden) load(true);
-    }, AUTO_REFRESH_MS);
-  }
-
-  function isPinError(m) { return /PIN/.test(m); }
-
-  function login(pin) {
-    setBusy(true);
-    return call('liveApi_entryLoad', pin).then(function (data) {
-      state.pin = pin;
-      if ($('rememberPin').checked) savePin(pin); else savePin('');
-      showMain();
-      applyData(data, { autoSelect: true });
-    }).catch(function (err) {
-      var m = errMsg(err);
-      savePin('');
-      showLogin(m);
-    }).then(function () { setBusy(false); });
-  }
-
-  function load(silent) {
-    if (!state.pin) return Promise.resolve();
-    if (!silent) setBusy(true);
-    return call('liveApi_entryLoad', state.pin).then(function (data) {
-      applyData(data, { autoSelect: false });
-      if (!silent) toast('最新の状態に更新しました', true);
-    }).catch(function (err) {
-      var m = errMsg(err);
-      if (isPinError(m)) { state.pin = ''; savePin(''); showLogin(m); }
-      else if (!silent) toast(m, false);
-    }).then(function () { if (!silent) setBusy(false); });
+  // 入力中の未保存データがあれば確認してから進む
+  function confirmLeave() {
+    if (!state.dirty) return Promise.resolve(true);
+    return ask('入力中の得点は保存されていません。\n破棄して切り替えますか？', '切り替える');
   }
 
   /* ---------- data ---------- */
   function athletes() { return (state.data && state.data.athletes) || []; }
-  function selected() {
-    var k = state.selKey;
+  function findByKey(k) {
     var list = athletes();
     for (var i = 0; i < list.length; i++) if (keyOf(list[i]) === k) return list[i];
     return null;
   }
+  function selected() { return state.selKey ? findByKey(state.selKey) : null; }
   function visible() {
     return athletes().filter(function (a) {
-      return (!state.eventFilter || a.event === state.eventFilter) &&
-        (state.groupFilter === 'all' || a.group === state.groupFilter);
+      return (!state.event || a.event === state.event) &&
+        (state.group === 'all' || a.group === state.group);
     });
   }
   function firstCurrent() {
     var v = visible();
     for (var i = 0; i < v.length; i++) if (v[i].status === 'current') return v[i];
+    for (var j = 0; j < v.length; j++) if (v[j].status === 'wait') return v[j];
     return null;
   }
 
-  function applyData(data, opt) {
+  function load(opt) {
+    opt = opt || {};
+    if (!opt.silent) setBusy(true);
+    return call('liveApi_entryLoad').then(function (data) {
+      applyData(data, opt.autoSelect);
+      if (opt.toast) toast('最新の状態に更新しました', true);
+    }).catch(function (err) {
+      if (!opt.silent) toast(errMsg(err), false);
+    }).then(function () { if (!opt.silent) setBusy(false); });
+  }
+
+  function applyData(data, autoSelect) {
     var prevSel = selected();
     state.data = data;
     $('subTitle').textContent = data.title || '';
     $('loadedAt').textContent = data.loadedAt ? '取得 ' + String(data.loadedAt).slice(11, 19) : '';
 
     var events = uniq(athletes().map(function (a) { return a.event; }));
-    if (!state.eventFilter || events.indexOf(state.eventFilter) === -1) state.eventFilter = events[0] || '';
     var groups = uniq(athletes().map(function (a) { return a.group; })).sort(natural);
-    if (state.groupFilter !== 'all' && groups.indexOf(state.groupFilter) === -1) state.groupFilter = 'all';
+    if (state.group !== 'all' && groups.indexOf(state.group) === -1) state.group = 'all';
+    if (!state.event || events.indexOf(state.event) === -1) {
+      // 組を選んでいれば、その組の最初の種目
+      var inGroup = athletes().filter(function (a) { return state.group === 'all' || a.group === state.group; });
+      state.event = (inGroup[0] && inGroup[0].event) || events[0] || '';
+    }
 
     var sel = selected();
-    if (!sel) {
-      state.selKey = '';
-      state.dirty = false;
-    }
-    if ((opt && opt.autoSelect) || !state.selKey) {
+    if (!sel) { state.selKey = ''; state.dirty = false; }
+
+    if (autoSelect || !state.selKey) {
       var c = firstCurrent();
-      if (c) select(c, true);
+      if (c) { state.selKey = keyOf(c); fillForm(c); }
     } else if (sel && !state.dirty) {
-      // 他端末で更新された値をフォームに反映
-      var changed = !prevSel || prevSel.score !== sel.score || prevSel.status !== sel.status;
-      if (changed) fillForm(sel);
+      // 他の端末で更新された値をフォームに反映
+      if (!prevSel || prevSel.score !== sel.score || prevSel.status !== sel.status) fillForm(sel);
     }
-    renderChips(events, groups);
+    renderAll();
+  }
+
+  /* ---------- render ---------- */
+  var STATE_LABEL = { current: '試技中', done: '採点済み', wait: '待機', skip: '' };
+  function stateText(a) { return a.status === 'skip' ? (a.note || '棄権') : STATE_LABEL[a.status] || ''; }
+
+  function renderAll() {
+    renderPickers();
     renderForm();
     renderList();
   }
 
-  /* ---------- render ---------- */
-  function renderChips(events, groups) {
-    $('eventChips').innerHTML = events.map(function (e) {
-      return '<button type="button" class="chip' + (state.eventFilter === e ? ' active' : '') + '" data-type="event" data-value="' + esc(e) + '">' + esc(e) + '</button>';
+  function renderPickers() {
+    var list = athletes();
+    var groups = uniq(list.map(function (a) { return a.group; })).sort(natural);
+    var events = uniq(list.filter(function (a) { return state.group === 'all' || a.group === state.group; }).map(function (a) { return a.event; }));
+    if (state.event && events.indexOf(state.event) === -1) events.push(state.event);
+
+    $('selGroup').innerHTML = '<option value="all">すべての組</option>' + groups.map(function (g) {
+      return '<option value="' + esc(g) + '">' + esc(g) + '</option>';
     }).join('');
-    $('groupChips').innerHTML = groups.length > 1 ? ['all'].concat(groups).map(function (g) {
-      var label = g === 'all' ? '全班' : g;
-      return '<button type="button" class="chip sm' + (state.groupFilter === g ? ' active' : '') + '" data-type="group" data-value="' + esc(g) + '">' + esc(label) + '</button>';
-    }).join('') : '';
+    $('selGroup').value = state.group;
+
+    $('selEvent').innerHTML = events.length ? events.map(function (e) {
+      return '<option value="' + esc(e) + '">' + esc(e) + '</option>';
+    }).join('') : '<option value="">（種目なし）</option>';
+    $('selEvent').value = state.event;
+
+    var v = visible();
+    var opts = '<option value="">選手を選択（' + v.length + '名）</option>' + v.map(function (a) {
+      var mark = a.status === 'done' ? ' ✓ ' + fmt3(a.score) : a.status === 'current' ? ' ◀ 試技中' : a.status === 'skip' ? ' （' + stateText(a) + '）' : '';
+      var label = (a.order != null && a.order !== '' ? a.order + '. ' : '') + a.name + (a.team ? '（' + a.team + '）' : '') + mark;
+      return '<option value="' + esc(keyOf(a)) + '">' + esc(label) + '</option>';
+    }).join('');
+    $('selAthlete').innerHTML = opts;
+    $('selAthlete').value = state.selKey && v.some(function (a) { return keyOf(a) === state.selKey; }) ? state.selKey : '';
+    $('selAthlete').disabled = !v.length;
+
+    var idx = indexInVisible();
+    $('prevBtn').disabled = idx <= 0;
+    $('nextBtn').disabled = idx === -1 ? !v.length : idx >= v.length - 1;
   }
 
-  var STATE_LABEL = { current: '試技中', done: '採点済み', wait: '待機', skip: '' };
+  function indexInVisible() {
+    var v = visible();
+    for (var i = 0; i < v.length; i++) if (keyOf(v[i]) === state.selKey) return i;
+    return -1;
+  }
 
   function renderForm() {
     var a = selected();
@@ -412,23 +403,22 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
     $('selTeam').textContent = a.team || '';
     var st = $('selState');
     st.className = 'sel-state ss-' + a.status;
-    st.textContent = a.status === 'skip' ? (a.note || '棄権') : STATE_LABEL[a.status] || '';
+    st.textContent = stateText(a);
     $('saveBtn').textContent = a.status === 'done' ? '修正して確定' : '確定して速報に反映';
     updateTotal();
   }
 
   function renderList() {
     var v = visible();
-    $('listTitle').textContent = (state.eventFilter || '選手一覧') + (state.groupFilter !== 'all' ? '（' + state.groupFilter + '）' : '');
+    $('listTitle').textContent = (state.group === 'all' ? '' : state.group + ' ・ ') + (state.event || '選手一覧');
     var done = v.filter(function (a) { return a.status === 'done' || a.status === 'skip'; }).length;
     $('listCount').textContent = '採点 ' + done + ' / ' + v.length;
     if (!athletes().length) { $('list').innerHTML = '<div class="empty">「速報集計」シートに選手が登録されていません。</div>'; return; }
-    if (!v.length) { $('list').innerHTML = '<div class="empty">該当する選手はいません。</div>'; return; }
+    if (!v.length) { $('list').innerHTML = '<div class="empty">この組・種目の選手はいません。</div>'; return; }
     $('list').innerHTML = v.map(function (a) {
       var k = keyOf(a);
       var cls = 'row' + (a.status === 'current' ? ' current' : '') + (k === state.selKey ? ' sel' : '');
-      var right = a.status === 'done' ? '<div class="sc">' + fmt3(a.score) + '</div>'
-        : '<div class="st">' + esc(a.status === 'skip' ? (a.note || '棄権') : STATE_LABEL[a.status]) + '</div>';
+      var right = a.status === 'done' ? '<div class="sc">' + fmt3(a.score) + '</div>' : '<div class="st">' + esc(stateText(a)) + '</div>';
       return '<button type="button" class="' + cls + '" data-key="' + esc(k) + '">' +
         '<span class="o">' + esc(a.order == null ? '-' : a.order) + '</span>' +
         '<span class="w"><span class="n">' + esc(a.name) + '</span><br><span class="t">' + esc([a.team, a.group].filter(Boolean).join(' ・ ')) + '</span></span>' +
@@ -451,15 +441,11 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
     updateTotal();
   }
 
-  function select(a, silent) {
-    state.selKey = keyOf(a);
+  function select(a, focus) {
+    state.selKey = a ? keyOf(a) : '';
     fillForm(a);
-    renderForm();
-    renderList();
-    if (!silent) {
-      $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      setTimeout(function () { $('fD').focus({ preventScroll: true }); }, 350);
-    }
+    renderAll();
+    if (a && focus) setTimeout(function () { $('fD').focus(); }, 50);
   }
 
   function readForm() {
@@ -476,12 +462,10 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
     vals.ok = ok;
     return vals;
   }
-
   function computeTotal(v) {
     var t = Math.round(v.d * 1000) + Math.round(v.e * 1000) - Math.round(v.nd * 1000) + Math.round(v.sb * 1000);
     return Math.max(0, t) / 1000;
   }
-
   function updateTotal() {
     var v = readForm();
     $('totalOut').textContent = v.ok ? fmt3(computeTotal(v)) : '-';
@@ -493,71 +477,80 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
     var req = { row: a.row, name: a.name, action: action };
     if (extra) Object.keys(extra).forEach(function (k) { req[k] = extra[k]; });
     setBusy(true);
-    var currentEvent = a.event;
-    return call('liveApi_entrySave', state.pin, req).then(function (data) {
+    return call('liveApi_entrySave', req).then(function (data) {
       state.dirty = false;
       var msg = action === 'score' ? a.name + '：' + fmt3(computeTotal(extra)) + ' を反映しました'
         : action === 'skip' ? a.name + ' を棄権にしました' : a.name + ' の採点を取り消しました';
-      state.selKey = keyOf(a);
-      applyData(data, { autoSelect: false });
-      // 確定・棄権後は同じ種目の次の試技者へ自動で移動
-      if (action !== 'clear') {
-        state.eventFilter = currentEvent;
-        var next = firstCurrent();
-        if (next) select(next, true);
-        renderChips(uniq(athletes().map(function (x) { return x.event; })), uniq(athletes().map(function (x) { return x.group; })).sort(natural));
-        renderForm(); renderList();
+      if (action === 'clear') {
+        applyData(data, false);
+        fillForm(selected());
+        renderAll();
       } else {
-        fillForm(selected()); renderForm();
+        // 確定・棄権後は同じ組・種目の次の試技者へ自動で移動
+        state.selKey = '';
+        applyData(data, true);
       }
       toast(msg, true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }).catch(function (err) {
-      var m = errMsg(err);
-      if (isPinError(m)) { state.pin = ''; savePin(''); showLogin(m); }
-      else toast(m, false);
+      toast(errMsg(err), false);
     }).then(function () { setBusy(false); });
   }
 
   /* ---------- events ---------- */
-  $('loginForm').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var pin = half($('pinInput').value);
-    if (!pin) { showLogin('PIN を入力してください。'); return; }
-    login(pin);
+  $('reloadBtn').addEventListener('click', function () { load({ toast: true }); });
+
+  $('selGroup').addEventListener('change', function () {
+    var val = this.value;
+    confirmLeave().then(function (ok) {
+      if (!ok) { $('selGroup').value = state.group; return; }
+      state.group = val;
+      var evs = uniq(athletes().filter(function (a) { return val === 'all' || a.group === val; }).map(function (a) { return a.event; }));
+      if (evs.indexOf(state.event) === -1) state.event = evs[0] || '';
+      savePrefs();
+      select(firstCurrent(), false);
+    });
   });
 
-  $('logoutBtn').addEventListener('click', function () {
-    state.pin = ''; savePin('');
-    $('pinInput').value = '';
-    showLogin('');
+  $('selEvent').addEventListener('change', function () {
+    var val = this.value;
+    confirmLeave().then(function (ok) {
+      if (!ok) { $('selEvent').value = state.event; return; }
+      state.event = val;
+      savePrefs();
+      select(firstCurrent(), false);
+    });
   });
-  $('reloadBtn').addEventListener('click', function () { load(false); });
 
-  document.querySelector('.filters').addEventListener('click', function (e) {
-    var b = e.target.closest('.chip');
-    if (!b) return;
-    if (b.dataset.type === 'event') state.eventFilter = b.dataset.value;
-    else state.groupFilter = b.dataset.value;
-    if (!state.dirty) {
-      var c = firstCurrent();
-      if (c) select(c, true);
-      else { state.selKey = ''; fillForm(null); }
-    }
-    applyData(state.data, { autoSelect: false });
+  $('selAthlete').addEventListener('change', function () {
+    var k = this.value;
+    confirmLeave().then(function (ok) {
+      if (!ok) { $('selAthlete').value = state.selKey; return; }
+      select(k ? findByKey(k) : null, !!k);
+    });
   });
+
+  function step(delta) {
+    var v = visible();
+    if (!v.length) return;
+    var i = indexInVisible();
+    var j = i === -1 ? 0 : i + delta;
+    if (j < 0 || j >= v.length) return;
+    confirmLeave().then(function (ok) { if (ok) select(v[j], false); });
+  }
+  $('prevBtn').addEventListener('click', function () { step(-1); });
+  $('nextBtn').addEventListener('click', function () { step(1); });
 
   $('list').addEventListener('click', function (e) {
     var b = e.target.closest('.row');
     if (!b) return;
-    var k = b.dataset.key;
-    var a = athletes().filter(function (x) { return keyOf(x) === k; })[0];
-    if (!a) return;
-    if (state.dirty && k !== state.selKey) {
-      ask('入力中の得点は保存されていません。\n別の選手に切り替えますか？', '切り替える').then(function (yes) { if (yes) select(a); });
-      return;
-    }
-    select(a);
+    var a = findByKey(b.dataset.key);
+    if (!a || keyOf(a) === state.selKey) return;
+    confirmLeave().then(function (ok) {
+      if (!ok) return;
+      select(a, false);
+      $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   });
 
   FIELDS.forEach(function (id, i) {
@@ -581,7 +574,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
     var v = readForm();
     if (!v.ok) { toast('D と E は必須です。数値で入力してください。', false); return; }
     var total = computeTotal(v);
-    var msg = a.name + '（' + a.event + '）\n\nD ' + v.d + ' / E ' + v.e + ' / ND ' + v.nd + ' / SB ' + v.sb +
+    var msg = (a.group ? a.group + ' ' : '') + a.name + '（' + a.event + '）\n\nD ' + v.d + ' / E ' + v.e + ' / ND ' + v.nd + ' / SB ' + v.sb +
       '\n決定点 ' + fmt3(total) + '\n\n' + (a.status === 'done' ? '採点済みの得点を上書きします。よろしいですか？' : 'この得点で確定しますか？');
     ask(msg, '確定').then(function (yes) {
       if (yes) submit('score', { d: v.d, e: v.e, nd: v.nd, sb: v.sb });
@@ -609,9 +602,11 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
   });
 
   /* ---------- start ---------- */
-  var saved = loadPin();
-  if (saved) { $('pinInput').value = saved; login(saved); }
-  else showLogin('');
+  loadPrefs();
+  load({ autoSelect: true });
+  setInterval(function () {
+    if (!document.hidden && !state.busy && $('modal').hidden) load({ silent: true });
+  }, AUTO_REFRESH_MS);
 })();
 </script>
 </body>

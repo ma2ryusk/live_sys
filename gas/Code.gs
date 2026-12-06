@@ -21,14 +21,11 @@ const CONFIG = {
     VIDEO: 'B2',        // YouTube ライブ URL または 動画ID
     STATUS: 'B3',       // LIVE / STANDBY / ENDED
     ANNOUNCEMENT: 'B4', // 連絡事項・タイムテーブル
-    TIMETABLE: 'B5',    // （任意）タイムテーブル専用欄。空欄なら表示しない
-    ENTRY_PIN: 'B6'     // 得点入力画面の PIN（空欄なら入力画面は使用不可）。コードに書かずシートで管理
+    TIMETABLE: 'B5'     // （任意）タイムテーブル専用欄。空欄なら表示しない
   },
 
   // ---- 得点入力画面（?mode=entry）----
   ENTRY_PAGE_TITLE: '得点入力',
-  ENTRY_MAX_FAILS: 20,       // PIN 失敗がこの回数に達したら一定時間ロック
-  ENTRY_LOCK_SECONDS: 600,   // ロック時間（秒）
   ENTRY_LIMITS: {            // 入力値の許容範囲
     D: [0, 20], E: [0, 10], ND: [0, 10], SB: [0, 2]
   },
@@ -144,16 +141,14 @@ function liveApi_setupSheets() {
 
   if (!ss.getSheetByName(CONFIG.SETTINGS_SHEET_NAME)) {
     var st = ss.insertSheet(CONFIG.SETTINGS_SHEET_NAME, 0);
-    st.getRange('A1:B6').setValues([
+    st.getRange('A1:B5').setValues([
       ['大会タイトル', CONFIG.DEFAULT_TITLE],
       ['YouTube URL / 動画ID', ''],
       ['配信ステータス', 'STANDBY'],
       ['連絡事項', '得点は審判確定後、順次反映されます。'],
-      ['タイムテーブル（任意）', '9:00 受付\n9:45 開会式\n10:00〜12:00 第1ローテーション'],
-      ['入力用PIN（非公開）', '']
+      ['タイムテーブル（任意）', '9:00 受付\n9:45 開会式\n10:00〜12:00 第1ローテーション']
     ]);
-    st.getRange('A1:A6').setFontWeight('bold').setBackground('#e2e8f0');
-    st.getRange('B6').setNumberFormat('@'); // 先頭0の PIN を保持
+    st.getRange('A1:A5').setFontWeight('bold').setBackground('#e2e8f0');
     st.getRange('B4:B5').setWrap(true).setVerticalAlignment('top');
     st.setColumnWidth(1, 170);
     st.setColumnWidth(2, 420);
@@ -478,12 +473,11 @@ function liveApi_readAthletes_(ss) {
 /* ============================================================
  *  得点入力画面（?mode=entry）用 API
  *  entry.html から google.script.run で呼び出される。
- *  すべての関数で PIN（配信設定!B6）を検証する。
+ *  認証なし（入力画面の URL を知っている身内だけで使う前提）。
  * ============================================================ */
 
 /** 入力画面の初期表示・一覧更新用（キャッシュを通さず最新を読む） */
-function liveApi_entryLoad(pin) {
-  liveApi_checkPin_(pin);
+function liveApi_entryLoad() {
   return liveApi_entrySnapshot_();
 }
 
@@ -491,8 +485,7 @@ function liveApi_entryLoad(pin) {
  * 得点の保存・棄権・取消
  * req = { row, name, action: 'score'|'skip'|'clear', d, e, nd, sb, note }
  */
-function liveApi_entrySave(pin, req) {
-  liveApi_checkPin_(pin);
+function liveApi_entrySave(req) {
   if (!req || typeof req !== 'object') throw new Error('不正なリクエストです。');
 
   var lock = LockService.getScriptLock();
@@ -591,26 +584,4 @@ function liveApi_entryNum_(v, label, range, required) {
   if (label !== 'ND' && n < range[0]) throw new Error(label + ' は ' + range[0] + ' 以上で入力してください。');
   if (a > range[1]) throw new Error(label + ' は ' + range[1] + ' 以下で入力してください。');
   return liveApi_round3_(n);
-}
-
-/** PIN 検証（総当たり対策として失敗回数で一時ロック） */
-function liveApi_checkPin_(pin) {
-  var cache = CacheService.getScriptCache();
-  var failKey = 'ENTRY_PIN_FAILS';
-  var fails = Number(cache.get(failKey) || 0);
-  if (fails >= CONFIG.ENTRY_MAX_FAILS) {
-    throw new Error('PIN の誤入力が続いたため一時的にロックしています。しばらくしてから再度お試しください。');
-  }
-
-  var ss = liveApi_getSpreadsheet_();
-  var sheet = ss.getSheetByName(CONFIG.SETTINGS_SHEET_NAME);
-  var expected = liveApi_cell_(sheet, CONFIG.SETTINGS_CELLS.ENTRY_PIN).trim();
-  if (!expected) {
-    throw new Error('入力用PINが未設定です。「' + CONFIG.SETTINGS_SHEET_NAME + '」シートの ' + CONFIG.SETTINGS_CELLS.ENTRY_PIN + ' に PIN を入力してください。');
-  }
-  if (String(pin == null ? '' : pin).trim() !== expected) {
-    cache.put(failKey, String(fails + 1), CONFIG.ENTRY_LOCK_SECONDS);
-    Utilities.sleep(800);
-    throw new Error('PIN が違います。');
-  }
 }
