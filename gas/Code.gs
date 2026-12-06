@@ -29,6 +29,8 @@ const CONFIG = {
   ENTRY_LIMITS: {            // 入力値の許容範囲
     D: [0, 20], E: [0, 10], ND: [0, 10], SB: [0, 2], HB: [0, 2]
   },
+  // 入力画面の SB は有り/無しのボタン。有りのときに入る点数
+  ENTRY_SB_VALUE: 0.1,
 
   // ---- 採点・速報シート ----
   SCORE_SHEET_NAME: '速報集計',
@@ -517,7 +519,7 @@ function liveApi_entrySave(req) {
       var d = liveApi_entryNum_(req.d, 'D', L.D, true);
       var e = liveApi_entryNum_(req.e, 'E', L.E, true);
       var nd = Math.abs(liveApi_entryNum_(req.nd, 'ND', L.ND, false));
-      var sb = liveApi_entryNum_(req.sb, 'SB', L.SB, false);
+      var sb = Number(req.sb) > 0 ? CONFIG.ENTRY_SB_VALUE : 0;
       var hb = liveApi_entryNum_(req.hb, '高校加点', L.HB, false);
       var total = liveApi_round3_(Math.max(0, (Math.round(d * 1000) + Math.round(e * 1000) - Math.round(nd * 1000) + Math.round(sb * 1000) + Math.round(hb * 1000)) / 1000));
 

@@ -70,6 +70,8 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
 }
 .fld input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(15,35,66,.12)}
 .fld input.bad{border-color:var(--danger)}
+.sbtog{width:100%;font-size:22px;font-weight:900;padding:9px 12px;border:2px solid #cbd5e1;border-radius:10px;background:#fff;color:var(--muted);cursor:pointer;min-height:52px}
+.sbtog[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 .total{display:flex;align-items:baseline;justify-content:space-between;margin-top:12px;padding:10px 12px;border-radius:10px;background:#fff;border:1px dashed var(--accent-line)}
 .total span{font-size:13px;font-weight:800;color:var(--muted)}
 .total b{font-size:34px;font-weight:900;color:var(--accent);font-variant-numeric:tabular-nums;line-height:1}
@@ -159,7 +161,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
             <div class="fld"><label for="fD">D スコア</label><input id="fD" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
             <div class="fld"><label for="fE">E スコア</label><input id="fE" inputmode="decimal" enterkeyhint="next" placeholder="0.000"></div>
             <div class="fld"><label for="fND">ND（減点）</label><input id="fND" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
-            <div class="fld"><label for="fSB">SB（加点）</label><input id="fSB" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
+            <div class="fld"><label for="fSB">SB（+0.1）</label><button type="button" id="fSB" class="sbtog" aria-pressed="false">無し</button></div>
             <div class="fld" style="grid-column:1/-1"><label for="fHB">高校加点</label><input id="fHB" inputmode="decimal" enterkeyhint="done" placeholder="0.0"></div>
           </div>
           <div class="total">
@@ -428,14 +430,22 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
   }
 
   /* ---------- form ---------- */
-  var FIELDS = ['fD', 'fE', 'fND', 'fSB', 'fHB'];
+  var FIELDS = ['fD', 'fE', 'fND', 'fHB'];
+  var SB_VALUE = 0.1;
+  function setSB(on) {
+    var b = $('fSB');
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.textContent = on ? '有り（+0.1）' : '無し';
+  }
+  function sbOn() { return $('fSB').getAttribute('aria-pressed') === 'true'; }
 
   function fillForm(a) {
     function v(x) { return (x === null || x === undefined) ? '' : String(x); }
     if (a && a.status === 'done') {
-      $('fD').value = v(a.d); $('fE').value = v(a.e); $('fND').value = v(a.nd); $('fSB').value = v(a.sb); $('fHB').value = v(a.hb);
+      $('fD').value = v(a.d); $('fE').value = v(a.e); $('fND').value = v(a.nd); setSB(Number(a.sb) > 0); $('fHB').value = v(a.hb);
     } else {
       FIELDS.forEach(function (id) { $(id).value = ''; });
+      setSB(false);
     }
     FIELDS.forEach(function (id) { $(id).classList.remove('bad'); });
     state.dirty = false;
@@ -451,7 +461,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
 
   function readForm() {
     var vals = {}, ok = true;
-    [['fD', 'd', true], ['fE', 'e', true], ['fND', 'nd', false], ['fSB', 'sb', false], ['fHB', 'hb', false]].forEach(function (f) {
+    [['fD', 'd', true], ['fE', 'e', true], ['fND', 'nd', false], ['fHB', 'hb', false]].forEach(function (f) {
       var raw = half($(f[0]).value);
       var n = raw === '' ? (f[2] ? null : 0) : num(raw);
       var bad = n === null;
@@ -460,6 +470,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
       vals[f[1]] = n;
     });
     if (vals.nd !== null) vals.nd = Math.abs(vals.nd);
+    vals.sb = sbOn() ? SB_VALUE : 0;
     vals.ok = ok;
     return vals;
   }
@@ -554,6 +565,8 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
     });
   });
 
+  $('fSB').addEventListener('click', function () { setSB(!sbOn()); state.dirty = true; updateTotal(); });
+
   FIELDS.forEach(function (id, i) {
     var el = $(id);
     el.addEventListener('input', function () { state.dirty = true; updateTotal(); });
@@ -575,7 +588,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
     var v = readForm();
     if (!v.ok) { toast('D と E は必須です。数値で入力してください。', false); return; }
     var total = computeTotal(v);
-    var msg = (a.group ? a.group + ' ' : '') + a.name + '（' + a.event + '）\n\nD ' + v.d.toFixed(1) + ' / E ' + v.e.toFixed(2) + ' / ND ' + v.nd + ' / SB ' + v.sb + ' / 高校加点 ' + v.hb +
+    var msg = (a.group ? a.group + ' ' : '') + a.name + '（' + a.event + '）\n\nD ' + v.d.toFixed(1) + ' / E ' + v.e.toFixed(2) + ' / ND ' + v.nd + ' / SB ' + (v.sb > 0 ? '有り' : '無し') + ' / 高校加点 ' + v.hb +
       '\n決定点 ' + fmt3(total) + '\n\n' + (a.status === 'done' ? '採点済みの得点を上書きします。よろしいですか？' : 'この得点で確定しますか？');
     ask(msg, '確定').then(function (yes) {
       if (yes) submit('score', { d: v.d, e: v.e, nd: v.nd, sb: v.sb, hb: v.hb });
