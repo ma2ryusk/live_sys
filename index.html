@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f2342">
+<meta name="format-detection" content="telephone=no">
+<title>練習大会 ライブ中継・速報</title>
+<style>
+:root{
+  --primary:#0f2342;
+  --primary-2:#1e3a5f;
+  --accent:#ea580c;
+  --accent-soft:#fff7ed;
+  --accent-line:#fdba74;
+  --bg:#f1f5f9;
+  --card:#ffffff;
+  --text:#1e293b;
+  --muted:#64748b;
+  --line:#e2e8f0;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Meiryo",sans-serif;
+  font-size:15px;line-height:1.5;
+  -webkit-tap-highlight-color:transparent;
+}
+button{font:inherit;color:inherit;-webkit-appearance:none;appearance:none}
+.app{
+  max-width:640px;margin:0 auto;min-height:100vh;min-height:100dvh;
+  display:flex;flex-direction:column;background:var(--bg);
+  overflow-x:clip;
+}
+@media (min-width:641px){ .app{box-shadow:0 0 0 1px var(--line),0 10px 40px rgba(15,35,66,.08)} }
+
+/* ---------- Header ---------- */
+.hdr{
+  background:var(--primary);color:#fff;
+  display:flex;align-items:center;gap:10px;
+  padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));
+}
+.hdr-title{
+  flex:1;min-width:0;font-size:16px;font-weight:800;line-height:1.35;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  word-break:break-word;overflow-wrap:anywhere;
+}
+.hdr-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.status-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.badge{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11px;font-weight:800;letter-spacing:.06em;
+  padding:3px 9px;border-radius:999px;white-space:nowrap;
+}
+.badge-live{background:var(--accent);color:#fff;animation:blink 1.4s ease-in-out infinite}
+.badge-live::before{content:"";width:7px;height:7px;border-radius:50%;background:#fff}
+.badge-standby{background:rgba(255,255,255,.12);color:#e2e8f0;border:1px solid rgba(255,255,255,.3)}
+.badge-ended{background:#475569;color:#e2e8f0}
+.updated{font-size:10.5px;color:#cbd5e1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.reconnect{font-size:10.5px;color:#fdba74;white-space:nowrap;font-weight:700}
+.reconnect[hidden]{display:none}
+.refresh{
+  width:38px;height:38px;border-radius:10px;flex-shrink:0;
+  border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;
+  display:grid;place-items:center;cursor:pointer;transition:opacity .2s;
+}
+.refresh:disabled{opacity:.4;cursor:default}
+.refresh svg{width:18px;height:18px}
+.refresh.spin svg{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.55}}
+
+/* ---------- Player (sticky) ---------- */
+.player-sticky{position:sticky;top:0;z-index:100;background:#000}
+.player-ratio{position:relative;width:100%;padding-top:56.25%;background:#000;overflow:hidden}
+#playerSlot{position:absolute;inset:0}
+#playerSlot iframe{display:block;width:100%;height:100%;border:0}
+.player-sticky.collapsed .player-box{display:none}
+.placeholder{
+  width:100%;height:100%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  color:#e2e8f0;text-align:center;padding:16px;
+  background:radial-gradient(circle at 30% 20%,#1e3a5f 0%,#0f2342 60%,#0a1830 100%);
+}
+.placeholder svg{width:40px;height:40px;opacity:.75}
+.ph-main{font-size:15px;font-weight:800}
+.ph-sub{font-size:12px;color:#94a3b8}
+.toggle{
+  display:flex;width:100%;justify-content:center;align-items:center;gap:6px;
+  background:#0b1a31;color:#e2e8f0;border:0;padding:7px 0;
+  font-size:12.5px;font-weight:700;cursor:pointer;letter-spacing:.02em;
+}
+.toggle .ar{font-size:10px;opacity:.8}
+
+/* ---------- Ticker ---------- */
+.ticker:empty{display:none}
+.tick{
+  display:flex;align-items:center;gap:8px;
+  background:linear-gradient(90deg,#ea580c,#f97316);color:#fff;
+  padding:8px 12px;font-size:14px;font-weight:700;line-height:1.4;
+  border-top:1px solid rgba(255,255,255,.25);cursor:pointer;
+}
+.tick.new{animation:tickIn .45s ease-out}
+.tick .tg{background:#fff;color:var(--accent);font-size:11px;font-weight:900;padding:2px 6px;border-radius:4px;flex-shrink:0}
+.tick .tx{flex:1;min-width:0;word-break:break-word;overflow-wrap:anywhere}
+.tick .sc{font-size:16px;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+@keyframes tickIn{from{transform:translateY(-6px);opacity:0}to{transform:none;opacity:1}}
+
+/* ---------- Tabs ---------- */
+.tabs{display:flex;background:#fff;border-bottom:1px solid var(--line)}
+.tab{
+  flex:1;min-width:0;padding:12px 4px 10px;
+  font-size:clamp(12px,3.6vw,14px);font-weight:800;color:var(--muted);
+  background:none;border:0;border-bottom:3px solid transparent;cursor:pointer;line-height:1.3;
+}
+.tab.active{color:var(--primary);border-bottom-color:var(--primary)}
+
+/* ---------- Filters ---------- */
+.filters{background:#fff;padding:6px 0;border-bottom:1px solid var(--line)}
+.filters[hidden]{display:none}
+.chips{
+  display:flex;gap:6px;overflow-x:auto;padding:4px 12px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;
+}
+.chips::-webkit-scrollbar{display:none}
+.chips:empty{display:none}
+.chip{
+  flex:0 0 auto;padding:6px 14px;border-radius:999px;
+  border:1px solid #cbd5e1;background:#fff;color:var(--text);
+  font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;
+}
+.chip.sm{padding:4px 12px;font-size:12px}
+.chip.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+
+/* ---------- Content ---------- */
+main{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.demo{
+  font-size:12px;color:#9a3412;background:#ffedd5;border:1px solid var(--accent-line);
+  border-radius:8px;padding:6px 10px;
+}
+.sec-h{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin:6px 2px 0;color:var(--primary);font-weight:900;font-size:16px;
+}
+.sec-h small{color:var(--muted);font-weight:700;font-size:12px;white-space:nowrap}
+.card{
+  background:var(--card);border-radius:12px;padding:10px 12px;
+  box-shadow:0 1px 2px rgba(15,35,66,.07);
+  border-left:5px solid #e2e8f0;min-width:0;
+}
+.card.st-done{border-left-color:var(--primary)}
+.card.st-current{
+  border-left:7px solid var(--accent);background:var(--accent-soft);
+  box-shadow:0 0 0 1px var(--accent-line),0 2px 8px rgba(234,88,12,.15);
+}
+.card.st-skip{opacity:.72}
+.card.flash{animation:flash 2.6s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 1px 2px rgba(15,35,66,.07)}}
+.c-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.c-meta{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:12px;color:var(--muted);min-width:0}
+.ord{
+  display:inline-grid;place-items:center;min-width:26px;height:24px;padding:0 6px;
+  border-radius:6px;background:var(--primary);color:#fff;font-weight:900;font-size:12.5px;
+  font-variant-numeric:tabular-nums;
+}
+.st-current .ord{background:var(--accent)}
+.tg2{padding:1px 7px;border-radius:4px;background:#f1f5f9;font-weight:700;color:#475569;white-space:nowrap}
+.st-current .tg2{background:#ffedd5;color:#9a3412}
+.pill{font-size:11.5px;font-weight:900;padding:3px 10px;border-radius:999px;white-space:nowrap;flex-shrink:0}
+.pill-current{background:var(--accent);color:#fff;animation:blink 1.4s ease-in-out infinite}
+.pill-done{background:#e0e7ff;color:var(--primary)}
+.c-body{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
+.who{min-width:0;flex:1}
+.name{font-size:17px;font-weight:800;line-height:1.3;word-break:break-word;overflow-wrap:anywhere}
+.team{font-size:12.5px;color:var(--muted);word-break:break-word;overflow-wrap:anywhere}
+.score{
+  font-size:30px;font-weight:900;color:var(--accent);line-height:1;
+  font-variant-numeric:tabular-nums;letter-spacing:-.01em;flex-shrink:0;
+}
+.state{font-size:12.5px;font-weight:800;padding:4px 11px;border-radius:999px;flex-shrink:0;white-space:nowrap}
+.state-wait{color:var(--muted);background:#f1f5f9}
+.state-current{color:#9a3412;background:#ffedd5}
+.state-skip{color:#475569;background:#e2e8f0}
+.bd{
+  display:flex;flex-wrap:wrap;gap:2px 0;margin-top:8px;padding-top:7px;
+  border-top:1px dashed var(--line);font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--text);
+}
+.bd span{white-space:nowrap}
+.bd span+span::before{content:"/";margin:0 8px;color:#cbd5e1}
+.bd b{color:var(--muted);font-weight:800;margin-right:3px}
+.bd .zero{color:#94a3b8}
+.bd .neg{color:#dc2626;font-weight:700}
+.bd .pos{color:#15803d;font-weight:700}
+.empty{
+  background:#fff;border-radius:12px;padding:28px 16px;text-align:center;
+  color:var(--muted);font-size:14px;
+}
+
+/* ---------- Ranking ---------- */
+.rank-list{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(15,35,66,.07)}
+.rk{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.rk:last-child{border-bottom:0}
+.rk.flash{animation:rkflash 2.6s ease-out}
+@keyframes rkflash{0%{background:#ffedd5}100%{background:#fff}}
+.rk-badge{
+  width:40px;height:40px;border-radius:50%;flex-shrink:0;
+  display:grid;place-items:center;font-weight:900;font-size:13px;
+  background:#e2e8f0;color:var(--primary);font-variant-numeric:tabular-nums;
+}
+.rk-badge.r1{background:linear-gradient(135deg,#fbbf24,#d97706);color:#fff}
+.rk-badge.r2{background:linear-gradient(135deg,#cbd5e1,#94a3b8);color:#fff}
+.rk-badge.r3{background:linear-gradient(135deg,#d6a370,#b45309);color:#fff}
+.rk-main{flex:1;min-width:0}
+.rk-name{font-weight:800;font-size:15.5px;line-height:1.3;word-break:break-word;overflow-wrap:anywhere}
+.rk-sub{font-size:11.5px;color:var(--muted);word-break:break-word;overflow-wrap:anywhere}
+.rk-right{text-align:right;flex-shrink:0}
+.rk-score{font-weight:900;font-size:21px;color:var(--accent);font-variant-numeric:tabular-nums;line-height:1.1}
+.rk-de{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ---------- Info ---------- */
+.info-card{background:#fff;border-radius:12px;padding:12px 14px;box-shadow:0 1px 2px rgba(15,35,66,.07)}
+.info-card h2{
+  font-size:15px;color:var(--primary);font-weight:900;margin-bottom:8px;
+  padding-left:9px;border-left:4px solid var(--primary);line-height:1.3;
+}
+.pre{white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;font-size:14.5px;line-height:1.7}
+.muted{color:var(--muted);font-size:13.5px}
+.tt{display:flex;flex-direction:column}
+.tt-row{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.tt-row:last-child{border-bottom:0}
+.tt-time{flex:0 0 auto;min-width:5.2em;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tt-label{flex:1;min-width:0;word-break:break-word;overflow-wrap:anywhere}
+.prog{display:flex;flex-direction:column;gap:9px}
+.prog-row{display:flex;align-items:center;gap:10px;font-size:13.5px}
+.prog-ev{flex:0 0 5.5em;font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prog-bar{flex:1;height:8px;border-radius:99px;background:#e2e8f0;overflow:hidden;min-width:0}
+.prog-bar i{display:block;height:100%;background:var(--primary);border-radius:99px}
+.prog-bar i.full{background:var(--accent)}
+.prog-num{flex:0 0 auto;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12.5px}
+
+/* ---------- Footer ---------- */
+.ftr{
+  text-align:center;color:var(--muted);font-size:11px;
+  padding:14px 12px;padding-bottom:max(14px,env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion:reduce){
+  .badge-live,.pill-current,.card.flash,.rk.flash,.tick.new,.refresh.spin svg{animation:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="hdr">
+    <h1 id="title" class="hdr-title">練習大会 ライブ中継・速報</h1>
+    <div class="hdr-right">
+      <div class="status-wrap">
+        <span id="badge" class="badge badge-standby">待機中</span>
+        <span id="updated" class="updated"></span>
+        <span id="reconnect" class="reconnect" hidden>再接続中…</span>
+      </div>
+      <button id="refreshBtn" class="refresh" type="button" aria-label="最新の情報に更新" title="更新">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <section id="playerSticky" class="player-sticky">
+    <div class="player-box">
+      <div class="player-ratio">
+        <div id="playerSlot"></div>
+      </div>
+    </div>
+    <button id="toggleBtn" class="toggle" type="button" aria-expanded="true"></button>
+    <div id="ticker" class="ticker" aria-live="polite"></div>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" type="button" role="tab" data-tab="order" aria-selected="true">試技順・速報</button>
+    <button class="tab" type="button" role="tab" data-tab="rank" aria-selected="false">種目別ランキング</button>
+    <button class="tab" type="button" role="tab" data-tab="info" aria-selected="false">進行・連絡事項</button>
+  </nav>
+
+  <div id="filters" class="filters" hidden>
+    <div id="eventChips" class="chips" role="group" aria-label="種目で絞り込み"></div>
+    <div id="groupChips" class="chips" role="group" aria-label="班で絞り込み"></div>
+  </div>
+
+  <main id="content">
+    <div class="empty">読み込み中…</div>
+  </main>
+
+  <footer class="ftr">鯖江高校体操部作成</footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ==========================================================
+   *  設定
+   * ========================================================== */
+  // GAS Web アプリの URL（https://script.google.com/macros/s/xxxx/exec）
+  // 空欄の場合はテスト用モックデータで動作します。?api=エンコード済みURL でも上書き可能。
+  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyoM59BTqZ1QXnnuWLX4sFk9_gSvqjqYsDDlv0A9YLT6pIrA1s9CkVDXXAMBbhcZOgP/exec';
+
+  const POLL_INTERVAL_MS = 15000;
+  const FETCH_TIMEOUT_MS = 12000;
+  const TICKER_DURATION_MS = 30000;
+  const TICKER_MAX_ITEMS = 3;
+  const REFRESH_COOLDOWN_MS = 3000;
+  const DEFAULT_TITLE = '練習大会 ライブ中継・速報';
+  const STORAGE_KEY_COLLAPSED = 'liveScore.playerCollapsed';
+
+  /* ==========================================================
+   *  初期化
+   * ========================================================== */
+  const params = new URLSearchParams(location.search);
+  const URL_VIDEO_ID = extractVideoId(params.get('v') || '');
+  const API_URL = resolveApiUrl();
+  const USE_MOCK = !API_URL;
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    title: $('title'),
+    badge: $('badge'),
+    updated: $('updated'),
+    reconnect: $('reconnect'),
+    refresh: $('refreshBtn'),
+    playerSticky: $('playerSticky'),
+    playerSlot: $('playerSlot'),
+    toggle: $('toggleBtn'),
+    ticker: $('ticker'),
+    filters: $('filters'),
+    eventChips: $('eventChips'),
+    groupChips: $('groupChips'),
+    content: $('content'),
+    tabs: Array.from(document.querySelectorAll('.tab'))
+  };
+
+  const state = {
+    data: null,
+    prevMap: null,
+    tab: 'order',
+    eventFilter: 'all',
+    groupFilter: 'all',
+    collapsed: loadCollapsed(),
+    lastSuccess: null,
+    online: true,
+    ticker: [],
+    flashKeys: new Set(),
+    embedId: null, // null: 何も無い / '': プレースホルダー / 'xxxx': 埋め込み中の動画ID
+    lastHtml: { content: '', events: '', groups: '' }
+  };
+
+  let inflight = null;
+  let pollTimer = null;
+  let tickerTimer = null;
+
+  /* ==========================================================
+   *  ユーティリティ
+   * ========================================================== */
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function str(v) { return v == null ? '' : String(v).trim(); }
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function hms(d) { return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`; }
+
+  function toNum(v) {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    if (v == null) return null;
+    const s = String(v).trim().replace(/[０-９．－]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+    return /^[-+]?(\d+(\.\d+)?|\.\d+)$/.test(s) ? parseFloat(s) : null;
+  }
+  function fmtScore(n) { return Number(n).toFixed(3); }
+  function fmtSub(v) {
+    const n = toNum(v);
+    if (n !== null) {
+      if (Number.isInteger(n)) return n.toFixed(1);
+      return String(Math.round(n * 1000) / 1000);
+    }
+    const s = str(v);
+    return s || '-';
+  }
+  function naturalCompare(a, b) {
+    return String(a).localeCompare(String(b), 'ja', { numeric: true, sensitivity: 'base' });
+  }
+  function uniqInOrder(arr) {
+    const seen = new Set(); const out = [];
+    for (const v of arr) { if (v && !seen.has(v)) { seen.add(v); out.push(v); } }
+    return out;
+  }
+
+  function extractVideoId(input) {
+    const s = str(input);
+    if (!s) return '';
+    if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+    const patterns = [
+      /youtu\.be\/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/,
+      /youtube(?:-nocookie)?\.com\/(?:embed|live|shorts|v|e)\/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/,
+      /[?&#]v=([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/,
+      /[?&]vi?=([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/
+    ];
+    for (const re of patterns) {
+      const m = s.match(re);
+      if (m) return m[1];
+    }
+    return '';
+  }
+
+  function resolveApiUrl() {
+    const p = params.get('api');
+    if (p) {
+      try {
+        const u = new URL(p);
+        if (u.protocol === 'https:') return u.href;
+      } catch (e) { /* 無効なURLは無視 */ }
+    }
+    return String(GAS_API_URL || '').trim();
+  }
+
+  function loadCollapsed() {
+    try { return localStorage.getItem(STORAGE_KEY_COLLAPSED) === '1'; } catch (e) { return false; }
+  }
+  function saveCollapsed() {
+    try { localStorage.setItem(STORAGE_KEY_COLLAPSED, state.collapsed ? '1' : '0'); } catch (e) { /* noop */ }
+  }
+
+  /* ==========================================================
+   *  通信
+   * ========================================================== */
+  async function fetchApi() {
+    const u = new URL(API_URL);
+    if (!u.searchParams.has('mode')) u.searchParams.set('mode', 'live_json');
+    u.searchParams.set('_', String(Date.now()));
+
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
+    try {
+      const res = await fetch(u.href, {
+        method: 'GET',
+        cache: 'no-store',
+        redirect: 'follow',
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const text = await res.text();
+      let json;
+      try { json = JSON.parse(text); }
+      catch (e) { throw new Error('JSONではない応答です（GASの公開設定「全員」を確認してください）'); }
+      if (!json || json.ok === false) throw new Error((json && json.error) || 'invalid response');
+      return json;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function refresh() {
+    if (inflight) return inflight;
+    const p = (async () => {
+      try {
+        const raw = USE_MOCK ? buildMock() : await fetchApi();
+        applyData(normalize(raw));
+        state.online = true;
+      } catch (err) {
+        console.warn('[live] 取得に失敗しました:', err);
+        state.online = false; // 表示中の DOM は保持する
+      } finally {
+        renderHeader();
+      }
+    })();
+    inflight = p;
+    p.finally(() => { if (inflight === p) inflight = null; });
+    return p;
+  }
+
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(async () => {
+      if (!document.hidden) await refresh();
+      schedulePoll();
+    }, POLL_INTERVAL_MS);
+  }
+
+  /* ==========================================================
+   *  データ正規化・差分検知
+   * ========================================================== */
+  function normStatus(s) {
+    const v = str(s).toUpperCase();
+    return (v === 'LIVE' || v === 'ENDED') ? v : 'STANDBY';
+  }
+
+  function normalize(raw) {
+    const src = Array.isArray(raw && raw.athletes) ? raw.athletes : [];
+    const keyCount = new Map();
+    const athletes = [];
+    src.forEach((a, i) => {
+      if (!a) return;
+      const name = str(a.name);
+      if (!name) return;
+      const score = toNum(a.score);
+      let status = ['done', 'current', 'wait', 'skip'].includes(a.status) ? a.status : (score !== null ? 'done' : 'wait');
+      if (status === 'done' && score === null) status = 'wait';
+      const event = str(a.event);
+      const team = str(a.team);
+      let key = `${event}|${name}|${team}`;
+      const c = keyCount.get(key) || 0;
+      keyCount.set(key, c + 1);
+      if (c > 0) key += `#${c}`;
+      athletes.push({
+        key, idx: i,
+        group: str(a.group),
+        order: a.order == null ? '' : str(a.order),
+        team, name, event,
+        d: a.d, e: a.e, nd: a.nd, sb: a.sb,
+        score: score === null ? null : Math.round(score * 1000) / 1000,
+        status,
+        note: str(a.note)
+      });
+    });
+    return {
+      title: str(raw && raw.tournamentTitle) || DEFAULT_TITLE,
+      videoId: extractVideoId(raw && raw.videoId),
+      status: normStatus(raw && raw.status),
+      announcement: str(raw && raw.announcement),
+      timetable: str(raw && raw.timetable),
+      athletes
+    };
+  }
+
+  function applyData(d) {
+    // 新たに done になった / スコアが更新された選手を検知
+    const updates = [];
+    if (state.prevMap) {
+      for (const a of d.athletes) {
+        if (a.status !== 'done') continue;
+        const prev = state.prevMap.get(a.key);
+        if (!prev || prev.status !== 'done' || prev.score !== a.score) updates.push(a);
+      }
+    }
+    state.prevMap = new Map(d.athletes.map((a) => [a.key, { status: a.status, score: a.score }]));
+    state.data = d;
+    state.lastSuccess = new Date();
+
+    state.flashKeys = new Set(updates.map((a) => a.key));
+    if (updates.length) pushTicker(updates);
+
+    renderPlayer();
+    renderFilters();
+    renderContent();
+    state.flashKeys = new Set(); // フラッシュは更新直後の描画のみ
+  }
+
+  /* ==========================================================
+   *  ヘッダー
+   * ========================================================== */
+  function renderHeader() {
+    const d = state.data;
+    const title = d ? d.title : DEFAULT_TITLE;
+    if (els.title.textContent !== title) els.title.textContent = title;
+    if (document.title !== title) document.title = title;
+
+    const status = d ? d.status : 'STANDBY';
+    const map = {
+      LIVE: ['badge badge-live', 'LIVE'],
+      STANDBY: ['badge badge-standby', '待機中'],
+      ENDED: ['badge badge-ended', '配信終了']
+    };
+    const [cls, label] = map[status] || map.STANDBY;
+    els.badge.className = cls;
+    els.badge.textContent = label;
+
+    els.updated.textContent = state.lastSuccess ? `更新 ${hms(state.lastSuccess)}` : '';
+    els.reconnect.hidden = state.online;
+  }
+
+  /* ==========================================================
+   *  プレイヤー
+   * ========================================================== */
+  function currentVideoId() {
+    return URL_VIDEO_ID || (state.data && state.data.videoId) || '';
+  }
+
+  function applyCollapsed() {
+    els.playerSticky.classList.toggle('collapsed', state.collapsed);
+    els.toggle.innerHTML = state.collapsed
+      ? '<span class="ar">▼</span>映像を表示する'
+      : '<span class="ar">▲</span>映像を折りたたむ';
+    els.toggle.setAttribute('aria-expanded', String(!state.collapsed));
+  }
+
+  function renderPlayer() {
+    // 折りたたみ中は iframe を破棄して通信を止める
+    if (state.collapsed) {
+      if (state.embedId !== null) {
+        els.playerSlot.innerHTML = '';
+        state.embedId = null;
+      }
+      return;
+    }
+
+    const id = currentVideoId();
+    if (id) {
+      if (state.embedId === id) return; // 再生中の無駄な再読み込みを防止
+      const f = document.createElement('iframe');
+      f.src = `https://www.youtube.com/embed/${encodeURIComponent(id)}?autoplay=1&mute=1&playsinline=1&rel=0`;
+      f.title = 'ライブ映像';
+      f.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen';
+      f.allowFullscreen = true;
+      f.referrerPolicy = 'strict-origin-when-cross-origin';
+      els.playerSlot.replaceChildren(f);
+      state.embedId = id;
+      return;
+    }
+
+    const d = state.data;
+    let main = '現在、映像配信は待機中です';
+    let sub = d ? '配信が始まると自動で映像に切り替わります' : '読み込み中…';
+    if (d && d.status === 'ENDED') {
+      main = '本日の配信は終了しました';
+      sub = 'ご視聴ありがとうございました';
+    }
+    if (state.embedId !== '') {
+      els.playerSlot.innerHTML =
+        '<div class="placeholder">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' +
+        '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/></svg>' +
+        '<div class="ph-main"></div><div class="ph-sub"></div></div>';
+      state.embedId = '';
+    }
+    const m = els.playerSlot.querySelector('.ph-main');
+    const s = els.playerSlot.querySelector('.ph-sub');
+    if (m && m.textContent !== main) m.textContent = main;
+    if (s && s.textContent !== sub) s.textContent = sub;
+  }
+
+  /* ==========================================================
+   *  速報ティッカー
+   * ========================================================== */
+  function pushTicker(updates) {
+    const now = Date.now();
+    for (const a of updates.slice(-TICKER_MAX_ITEMS)) {
+      state.ticker = state.ticker.filter((t) => t.key !== a.key);
+      state.ticker.unshift({
+        key: a.key,
+        name: a.name, team: a.team, event: a.event, score: a.score,
+        created: now,
+        expires: now + TICKER_DURATION_MS
+      });
+    }
+    state.ticker = state.ticker.slice(0, TICKER_MAX_ITEMS);
+    renderTicker();
+  }
+
+  function renderTicker() {
+    const now = Date.now();
+    state.ticker = state.ticker.filter((t) => t.expires > now);
+    els.ticker.innerHTML = state.ticker.map((t) => {
+      const who = t.team ? `${esc(t.name)}（${esc(t.team)}）` : esc(t.name);
+      const ev = t.event ? `${esc(t.event)}：` : '';
+      const isNew = now - t.created < 1000 ? ' new' : '';
+      return `<div class="tick${isNew}" data-key="${esc(t.key)}" title="タップで閉じる">` +
+        `<span class="tx">【速報】${who} ${ev}<span class="sc">${fmtScore(t.score)}</span></span></div>`;
+    }).join('');
+
+    clearTimeout(tickerTimer);
+    if (state.ticker.length) {
+      const next = Math.min(...state.ticker.map((t) => t.expires)) - now;
+      tickerTimer = setTimeout(renderTicker, Math.max(250, next + 50));
+    }
+  }
+
+  /* ==========================================================
+   *  フィルター
+   * ========================================================== */
+  function filtered() {
+    const list = state.data ? state.data.athletes : [];
+    return list.filter((a) =>
+      (state.eventFilter === 'all' || a.event === state.eventFilter) &&
+      (state.groupFilter === 'all' || a.group === state.groupFilter)
+    );
+  }
+
+  function renderFilters() {
+    const list = state.data ? state.data.athletes : [];
+    const events = uniqInOrder(list.map((a) => a.event));
+    const groups = uniqInOrder(list.map((a) => a.group)).sort(naturalCompare);
+
+    if (state.eventFilter !== 'all' && !events.includes(state.eventFilter)) state.eventFilter = 'all';
+    if (state.groupFilter !== 'all' && !groups.includes(state.groupFilter)) state.groupFilter = 'all';
+
+    const chip = (type, value, label, active, sm) =>
+      `<button type="button" class="chip${sm ? ' sm' : ''}${active ? ' active' : ''}" data-type="${type}" data-value="${esc(value)}" aria-pressed="${active}">${esc(label)}</button>`;
+
+    const evHtml = events.length
+      ? chip('event', 'all', 'すべて', state.eventFilter === 'all') +
+        events.map((e) => chip('event', e, e, state.eventFilter === e)).join('')
+      : '';
+    const grHtml = groups.length
+      ? chip('group', 'all', '全班', state.groupFilter === 'all', true) +
+        groups.map((g) => chip('group', g, g, state.groupFilter === g, true)).join('')
+      : '';
+
+    if (state.lastHtml.events !== evHtml) { els.eventChips.innerHTML = evHtml; state.lastHtml.events = evHtml; }
+    if (state.lastHtml.groups !== grHtml) { els.groupChips.innerHTML = grHtml; state.lastHtml.groups = grHtml; }
+
+    els.filters.hidden = state.tab === 'info' || list.length === 0;
+  }
+
+  /* ==========================================================
+   *  コンテンツ描画
+   * ========================================================== */
+  function renderContent() {
+    let html = '';
+    if (USE_MOCK) {
+      html += '<div class="demo">デモデータを表示中です（GAS_API_URL 未設定）。15秒ごとに採点が進みます。</div>';
+    }
+    if (!state.data) {
+      html += '<div class="empty">データを読み込めませんでした。自動で再接続します…</div>';
+    } else if (state.tab === 'order') {
+      html += renderOrder();
+    } else if (state.tab === 'rank') {
+      html += renderRanking();
+    } else {
+      html += renderInfo();
+    }
+    if (state.lastHtml.content !== html) {
+      els.content.innerHTML = html;
+      state.lastHtml.content = html;
+    }
+  }
+
+  function groupByEvent(list) {
+    const map = new Map();
+    for (const a of list) {
+      const k = a.event || '（種目未設定）';
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(a);
+    }
+    return map;
+  }
+
+  function breakdownHtml(a) {
+    const items = [['D', a.d, 'd'], ['E', a.e, 'e'], ['ND', a.nd, 'nd'], ['SB', a.sb, 'sb']];
+    return '<div class="bd">' + items.map(([label, v, k]) => {
+      const n = toNum(v);
+      let cls = '';
+      if (n === null || n === 0) cls = 'zero';
+      else if (k === 'nd') cls = 'neg';
+      else if (k === 'sb') cls = 'pos';
+      return `<span class="${cls}"><b>${label}:</b>${esc(fmtSub(v))}</span>`;
+    }).join('') + '</div>';
+  }
+
+  function cardHtml(a) {
+    const flash = state.flashKeys.has(a.key) ? ' flash' : '';
+    const meta =
+      (a.order !== '' ? `<span class="ord">${esc(a.order)}</span>` : '') +
+      (a.group ? `<span class="tg2">${esc(a.group)}</span>` : '') +
+      (a.event ? `<span class="tg2">${esc(a.event)}</span>` : '');
+
+    let pill = '';
+    let right = '';
+    let bd = '';
+    if (a.status === 'current') {
+      pill = '<span class="pill pill-current">試技中</span>';
+      right = '<span class="state state-current">採点待ち</span>';
+    } else if (a.status === 'done') {
+      right = `<span class="score">${fmtScore(a.score)}</span>`;
+      bd = breakdownHtml(a);
+    } else if (a.status === 'skip') {
+      right = `<span class="state state-skip">${esc(a.note || '棄権')}</span>`;
+    } else {
+      right = '<span class="state state-wait">待機</span>';
+    }
+
+    return `<article class="card st-${a.status}${flash}">` +
+      `<div class="c-top"><div class="c-meta">${meta}</div>${pill}</div>` +
+      `<div class="c-body"><div class="who"><div class="name">${esc(a.name)}</div>` +
+      (a.team ? `<div class="team">${esc(a.team)}</div>` : '') +
+      `</div>${right}</div>${bd}</article>`;
+  }
+
+  function renderOrder() {
+    const all = state.data.athletes;
+    if (!all.length) return '<div class="empty">選手データがまだ登録されていません。</div>';
+    const list = filtered();
+    if (!list.length) return '<div class="empty">該当する選手はいません。</div>';
+
+    let html = '';
+    for (const [ev, arr] of groupByEvent(list)) {
+      const done = arr.filter((a) => a.status === 'done').length;
+      html += `<div class="sec-h"><span>${esc(ev)}</span><small>採点 ${done} / ${arr.length}</small></div>`;
+      html += arr.map(cardHtml).join('');
+    }
+    return html;
+  }
+
+  function rankList(list) {
+    const sorted = [...list].sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+    let prevScore = null;
+    let prevRank = 0;
+    return sorted.map((a, i) => {
+      const sc = Math.round(a.score * 1000);
+      const rank = (prevScore !== null && sc === prevScore) ? prevRank : i + 1;
+      prevScore = sc;
+      prevRank = rank;
+      return { a, rank };
+    });
+  }
+
+  function renderRanking() {
+    const all = state.data.athletes;
+    if (!all.length) return '<div class="empty">選手データがまだ登録されていません。</div>';
+    const list = filtered();
+    if (!list.length) return '<div class="empty">該当する選手はいません。</div>';
+
+    let html = '';
+    for (const [ev, arr] of groupByEvent(list)) {
+      const done = arr.filter((a) => a.status === 'done' && a.score !== null);
+      html += `<div class="sec-h"><span>${esc(ev)}</span><small>採点 ${done.length} / ${arr.length}</small></div>`;
+      if (!done.length) {
+        html += '<div class="empty">採点が完了した選手はまだいません。</div>';
+        continue;
+      }
+      html += '<div class="rank-list">' + rankList(done).map(({ a, rank }) => {
+        const r = rank <= 3 ? ` r${rank}` : '';
+        const flash = state.flashKeys.has(a.key) ? ' flash' : '';
+        const sub = [a.team, a.group].filter(Boolean).map(esc).join(' ・ ');
+        return `<div class="rk${flash}"><div class="rk-badge${r}">${rank}位</div>` +
+          `<div class="rk-main"><div class="rk-name">${esc(a.name)}</div><div class="rk-sub">${sub}</div></div>` +
+          `<div class="rk-right"><div class="rk-score">${fmtScore(a.score)}</div>` +
+          `<div class="rk-de">D ${esc(fmtSub(a.d))} / E ${esc(fmtSub(a.e))}</div></div></div>`;
+      }).join('') + '</div>';
+    }
+    return html;
+  }
+
+  function timetableHtml(text) {
+    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+    const re = /^(\d{1,2}[:：]\d{2}(?:\s*[〜~\-－–ー]\s*(?:\d{1,2}[:：]\d{2})?)?)\s*(.*)$/;
+    return '<div class="tt">' + lines.map((l) => {
+      const m = l.match(re);
+      if (m) {
+        return `<div class="tt-row"><span class="tt-time">${esc(m[1].replace(/：/g, ':'))}</span><span class="tt-label">${esc(m[2])}</span></div>`;
+      }
+      return `<div class="tt-row"><span class="tt-label">${esc(l)}</span></div>`;
+    }).join('') + '</div>';
+  }
+
+  function renderInfo() {
+    const d = state.data;
+    let html = '';
+
+    html += '<section class="info-card"><h2>連絡事項</h2>' +
+      (d.announcement ? `<div class="pre">${esc(d.announcement)}</div>` : '<p class="muted">現在、連絡事項はありません。</p>') +
+      '</section>';
+
+    if (d.timetable) {
+      html += `<section class="info-card"><h2>タイムテーブル</h2>${timetableHtml(d.timetable)}</section>`;
+    }
+
+    const byEv = groupByEvent(d.athletes);
+    if (byEv.size) {
+      html += '<section class="info-card"><h2>採点の進行状況</h2><div class="prog">';
+      for (const [ev, arr] of byEv) {
+        const done = arr.filter((a) => a.status === 'done' || a.status === 'skip').length;
+        const pct = arr.length ? Math.round((done / arr.length) * 100) : 0;
+        const cur = arr.find((a) => a.status === 'current');
+        html += `<div class="prog-row"><span class="prog-ev">${esc(ev)}</span>` +
+          `<span class="prog-bar"><i class="${pct >= 100 ? 'full' : ''}" style="width:${pct}%"></i></span>` +
+          `<span class="prog-num">${done}/${arr.length}</span></div>`;
+        if (cur) {
+          html += `<div class="muted" style="margin:-4px 0 2px 6.2em;font-size:12px">試技中：${esc(cur.name)}${cur.team ? `（${esc(cur.team)}）` : ''}</div>`;
+        }
+      }
+      html += '</div></section>';
+    }
+    return html;
+  }
+
+  /* ==========================================================
+   *  モックデータ（GAS_API_URL 未設定時）
+   * ========================================================== */
+  const MOCK_T0 = Date.now();
+  function buildMock() {
+    const events = ['ゆか', 'あん馬', 'つり輪'];
+    const teams = ['鯖江高校', 'A高校', 'B高校', 'Cクラブ'];
+    const names = ['山田 太郎', '佐藤 健', '鈴木 翔', '高橋 蓮', '田中 悠真', '伊藤 陽翔',
+      '渡辺 湊', '中村 樹', '小林 大和', '加藤 蒼', '吉田 陸', '山本 颯'];
+    const per = 4;
+    const total = per * events.length;
+    const steps = (Math.floor((Date.now() - MOCK_T0) / POLL_INTERVAL_MS) + 4) % (total + 4);
+
+    const athletes = [];
+    events.forEach((ev, ei) => {
+      const doneCount = Math.min(per, Math.floor(steps / events.length) + (ei < steps % events.length ? 1 : 0));
+      for (let i = 0; i < per; i++) {
+        const n = ei * per + i;
+        const base = (ei === 0 && i === 2) ? 1 : n; // ゆか2人目と3人目は同点タイの例
+        const d = Math.round((3.0 + ((base * 7 + 3) % 16) / 10) * 10) / 10;
+        const e = Math.round((7.6 + ((base * 37) % 30) * 0.05) * 100) / 100;
+        const nd = (base % 5 === 2) ? 0.1 : 0;
+        const sb = (base % 4 === 1) ? 0.1 : 0;
+        const isDone = i < doneCount;
+        athletes.push({
+          group: `${ei + 1}班`, order: i + 1, team: teams[n % teams.length], name: names[n], event: ev,
+          d: isDone ? d : null, e: isDone ? e : null, nd: isDone ? nd : null, sb: isDone ? sb : null,
+          score: isDone ? Math.round((d + e - nd + sb) * 1000) / 1000 : null,
+          status: isDone ? 'done' : 'pending', note: ''
+        });
+      }
+    });
+    const seen = new Set();
+    for (const a of athletes) {
+      if (a.status !== 'pending') continue;
+      if (!seen.has(a.event)) { seen.add(a.event); a.status = 'current'; } else { a.status = 'wait'; }
+    }
+    return {
+      ok: true,
+      tournamentTitle: '【デモ】練習大会 ライブ中継・速報',
+      videoId: '',
+      status: 'LIVE',
+      announcement: '本日はご来場・ご視聴ありがとうございます。\n得点は審判確定後、順次反映されます。\n※表示はデモデータです。',
+      timetable: '9:00 受付・ウォーミングアップ\n9:45 開会式\n10:00〜12:00 第1ローテーション\n13:00〜15:00 第2ローテーション\n15:30 閉会式',
+      athletes
+    };
+  }
+
+  /* ==========================================================
+   *  イベント
+   * ========================================================== */
+  els.tabs.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.tab;
+      if (tab === state.tab) return;
+      state.tab = tab;
+      els.tabs.forEach((b) => {
+        const on = b.dataset.tab === tab;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      renderFilters();
+      renderContent();
+    });
+  });
+
+  els.filters.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.chip');
+    if (!btn) return;
+    const { type, value } = btn.dataset;
+    if (type === 'event') state.eventFilter = value;
+    else if (type === 'group') state.groupFilter = value;
+    renderFilters();
+    renderContent();
+  });
+
+  els.ticker.addEventListener('click', (ev) => {
+    const t = ev.target.closest('.tick');
+    if (!t) return;
+    state.ticker = state.ticker.filter((x) => x.key !== t.dataset.key);
+    renderTicker();
+  });
+
+  els.toggle.addEventListener('click', () => {
+    state.collapsed = !state.collapsed;
+    saveCollapsed();
+    applyCollapsed();
+    renderPlayer();
+  });
+
+  els.refresh.addEventListener('click', async () => {
+    if (els.refresh.disabled) return;
+    els.refresh.disabled = true;
+    els.refresh.classList.add('spin');
+    setTimeout(() => { els.refresh.disabled = false; }, REFRESH_COOLDOWN_MS);
+    try { await refresh(); } finally { els.refresh.classList.remove('spin'); }
+    schedulePoll();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      refresh();
+      schedulePoll();
+    }
+  });
+  window.addEventListener('online', () => { refresh(); schedulePoll(); });
+
+  /* ==========================================================
+   *  起動
+   * ========================================================== */
+  applyCollapsed();
+  renderHeader();
+  renderPlayer();
+  refresh().then(schedulePoll);
+})();
+</script>
+</body>
+</html>
