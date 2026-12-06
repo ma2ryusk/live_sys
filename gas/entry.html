@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="UTF-8">
+<style>
+:root{
+  --primary:#0f2342;--accent:#ea580c;--accent-soft:#fff7ed;--accent-line:#fdba74;
+  --bg:#f1f5f9;--card:#fff;--text:#1e293b;--muted:#64748b;--line:#e2e8f0;--danger:#dc2626;--ok:#15803d;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{overflow-x:hidden;-webkit-text-size-adjust:100%}
+body{
+  background:var(--bg);color:var(--text);font-size:15px;line-height:1.5;
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Meiryo",sans-serif;
+  -webkit-tap-highlight-color:transparent;
+}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-appearance:none;appearance:none}
+.app{max-width:640px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;overflow-x:clip}
+[hidden]{display:none!important}
+
+.hdr{background:var(--primary);color:#fff;display:flex;align-items:center;gap:8px;padding:10px 12px}
+.hdr-t{flex:1;min-width:0}
+.hdr-t h1{font-size:17px;font-weight:900;line-height:1.3}
+.hdr-t p{font-size:11.5px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hbtn{flex-shrink:0;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;font-size:12.5px;font-weight:700}
+.hbtn:disabled{opacity:.45}
+
+main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{background:var(--card);border-radius:14px;padding:14px;box-shadow:0 1px 2px rgba(15,35,66,.07);min-width:0}
+
+/* login */
+.login h2{font-size:16px;color:var(--primary);margin-bottom:6px}
+.login p{font-size:13px;color:var(--muted);margin-bottom:12px}
+.login input{width:100%;font-size:22px;letter-spacing:.3em;text-align:center;padding:12px;border:2px solid #cbd5e1;border-radius:10px;outline:none}
+.login input:focus{border-color:var(--primary)}
+.login label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin:10px 0 12px}
+.err{color:var(--danger);font-size:13px;font-weight:700;margin-top:8px;word-break:break-word}
+
+/* chips */
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+.chips::-webkit-scrollbar{display:none}
+.chips:empty{display:none}
+.chip{flex:0 0 auto;padding:7px 15px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;font-size:14px;font-weight:800;white-space:nowrap}
+.chip.sm{padding:5px 12px;font-size:12.5px}
+.chip.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+.filters{display:flex;flex-direction:column;gap:6px}
+
+/* form */
+.form{border:2px solid var(--line)}
+.form.has-sel{border-color:var(--accent);background:var(--accent-soft)}
+.sel-empty{color:var(--muted);font-size:14px;text-align:center;padding:10px 0}
+.sel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.sel-meta{display:flex;flex-wrap:wrap;gap:5px;font-size:12px;margin-bottom:2px}
+.ord{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 6px;border-radius:6px;background:var(--accent);color:#fff;font-weight:900;font-size:12px}
+.tg{padding:1px 7px;border-radius:4px;background:#ffedd5;color:#9a3412;font-weight:700;white-space:nowrap}
+.sel-name{font-size:20px;font-weight:900;line-height:1.3;word-break:break-word}
+.sel-team{font-size:13px;color:var(--muted);word-break:break-word}
+.sel-state{font-size:11.5px;font-weight:900;padding:3px 9px;border-radius:999px;white-space:nowrap;flex-shrink:0}
+.ss-current{background:var(--accent);color:#fff}
+.ss-done{background:#e0e7ff;color:var(--primary)}
+.ss-wait{background:#e2e8f0;color:var(--muted)}
+.ss-skip{background:#e2e8f0;color:#475569}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.fld label{display:block;font-size:12px;font-weight:800;color:var(--muted);margin-bottom:3px}
+.fld input{
+  width:100%;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;text-align:right;
+  padding:9px 12px;border:2px solid #cbd5e1;border-radius:10px;background:#fff;outline:none;
+}
+.fld input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(15,35,66,.12)}
+.fld input.bad{border-color:var(--danger)}
+.total{display:flex;align-items:baseline;justify-content:space-between;margin-top:12px;padding:10px 12px;border-radius:10px;background:#fff;border:1px dashed var(--accent-line)}
+.total span{font-size:13px;font-weight:800;color:var(--muted)}
+.total b{font-size:34px;font-weight:900;color:var(--accent);font-variant-numeric:tabular-nums;line-height:1}
+.total small{font-size:11.5px;color:var(--muted);display:block;text-align:right}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.btn{height:46px;border-radius:11px;border:1px solid #cbd5e1;background:#fff;font-weight:800;font-size:14.5px}
+.btn:disabled{opacity:.5;cursor:default}
+.btn-main{grid-column:1/-1;height:54px;background:var(--accent);border-color:var(--accent);color:#fff;font-size:17px}
+.btn-danger{color:var(--danger);border-color:#fecaca}
+
+/* list */
+.list-h{display:flex;align-items:baseline;justify-content:space-between;margin:2px 2px 0;color:var(--primary);font-weight:900}
+.list-h small{color:var(--muted);font-weight:700;font-size:12px}
+.list{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 2px rgba(15,35,66,.07)}
+.row{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;border:0;border-bottom:1px solid var(--line);background:#fff;text-align:left}
+.row:last-child{border-bottom:0}
+.row.current{background:var(--accent-soft)}
+.row.sel{box-shadow:inset 5px 0 0 var(--accent);background:#ffedd5}
+.row .o{flex:0 0 auto;min-width:28px;height:26px;display:grid;place-items:center;border-radius:6px;background:var(--primary);color:#fff;font-weight:900;font-size:12.5px;padding:0 6px}
+.row.current .o{background:var(--accent)}
+.row .w{flex:1;min-width:0}
+.row .n{font-weight:800;font-size:15px;word-break:break-word;line-height:1.3}
+.row .t{font-size:11.5px;color:var(--muted);word-break:break-word}
+.row .r{flex:0 0 auto;text-align:right;font-variant-numeric:tabular-nums}
+.row .sc{font-size:18px;font-weight:900;color:var(--accent)}
+.row .st{font-size:12px;font-weight:800;color:var(--muted)}
+.row.current .st{color:var(--accent)}
+.empty{text-align:center;color:var(--muted);padding:22px 12px;font-size:14px}
+
+/* toast / modal */
+.toast{
+  position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  max-width:min(92vw,560px);padding:11px 16px;border-radius:12px;color:#fff;font-weight:800;font-size:14px;
+  box-shadow:0 8px 24px rgba(0,0,0,.2);z-index:300;text-align:center;word-break:break-word;
+}
+.toast.ok{background:var(--ok)}
+.toast.ng{background:var(--danger)}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:200}
+.modal-box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:380px}
+.modal-box p{font-size:15px;font-weight:700;white-space:pre-wrap;word-break:break-word;margin-bottom:14px}
+.modal-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.busy{position:fixed;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,transparent,var(--accent),transparent);background-size:50% 100%;animation:bar 1s linear infinite;z-index:400}
+@keyframes bar{from{background-position:-50% 0}to{background-position:150% 0}}
+.ftr{text-align:center;color:var(--muted);font-size:11px;padding:14px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="busy" class="busy" hidden></div>
+
+  <header class="hdr">
+    <div class="hdr-t">
+      <h1>得点入力</h1>
+      <p id="subTitle">練習大会 ライブ中継・速報</p>
+    </div>
+    <button id="reloadBtn" class="hbtn" type="button" hidden>更新</button>
+    <button id="logoutBtn" class="hbtn" type="button" hidden>ログアウト</button>
+  </header>
+
+  <main>
+    <!-- ログイン -->
+    <section id="loginView" class="card login">
+      <h2>入力用PINを入力</h2>
+      <p>記録係・審判用の画面です。PINは「配信設定」シートで管理しています。</p>
+      <form id="loginForm" autocomplete="off">
+        <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="PIN">
+        <label><input id="rememberPin" type="checkbox" checked> この端末に記憶する</label>
+        <button id="loginBtn" class="btn btn-main" type="submit" style="width:100%">入力を始める</button>
+        <div id="loginErr" class="err" hidden></div>
+      </form>
+    </section>
+
+    <!-- 入力 -->
+    <div id="mainView" hidden>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="filters">
+          <div id="eventChips" class="chips" role="group" aria-label="種目"></div>
+          <div id="groupChips" class="chips" role="group" aria-label="班"></div>
+        </div>
+
+        <section id="formCard" class="card form">
+          <div id="selEmpty" class="sel-empty">下の一覧から選手を選んでください</div>
+          <div id="selBox" hidden>
+            <div class="sel-head">
+              <div style="min-width:0">
+                <div id="selMeta" class="sel-meta"></div>
+                <div id="selName" class="sel-name"></div>
+                <div id="selTeam" class="sel-team"></div>
+              </div>
+              <span id="selState" class="sel-state"></span>
+            </div>
+            <form id="scoreForm" autocomplete="off">
+              <div class="grid">
+                <div class="fld"><label for="fD">D スコア</label><input id="fD" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
+                <div class="fld"><label for="fE">E スコア</label><input id="fE" inputmode="decimal" enterkeyhint="next" placeholder="0.000"></div>
+                <div class="fld"><label for="fND">ND（減点）</label><input id="fND" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
+                <div class="fld"><label for="fSB">SB（加点）</label><input id="fSB" inputmode="decimal" enterkeyhint="done" placeholder="0.0"></div>
+              </div>
+              <div class="total">
+                <span>決定点</span>
+                <div><b id="totalOut">-</b><small>D + E − ND + SB</small></div>
+              </div>
+              <div class="acts">
+                <button id="saveBtn" class="btn btn-main" type="submit">確定して速報に反映</button>
+                <button id="skipBtn" class="btn" type="button">棄権にする</button>
+                <button id="clearBtn" class="btn btn-danger" type="button">採点を取り消す</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <div class="list-h"><span id="listTitle">選手一覧</span><small id="listCount"></small></div>
+        <div id="list" class="list"></div>
+        <div style="font-size:11.5px;color:var(--muted);text-align:right" id="loadedAt"></div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="ftr">鯖江高校体操部作成</footer>
+</div>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-box">
+    <p id="modalMsg"></p>
+    <div class="modal-acts">
+      <button id="modalNo" class="btn" type="button">キャンセル</button>
+      <button id="modalYes" class="btn btn-main" type="button" style="grid-column:auto;height:46px;font-size:15px">OK</button>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var PIN_KEY = 'liveScore.entryPin';
+  var AUTO_REFRESH_MS = 20000;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = {
+    pin: '',
+    data: null,
+    eventFilter: '',
+    groupFilter: 'all',
+    selKey: '',       // row + '|' + name
+    dirty: false,
+    busy: false
+  };
+  var toastTimer = null;
+  var refreshTimer = null;
+
+  /* ---------- utils ---------- */
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function half(s) {
+    return String(s == null ? '' : s).replace(/[０-９．－]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/[ー−]/g, '-').trim();
+  }
+  function num(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    var s = half(v);
+    return /^[-+]?(\d+(\.\d*)?|\.\d+)$/.test(s) ? parseFloat(s) : null;
+  }
+  function fmt3(n) { return Number(n).toFixed(3); }
+  function keyOf(a) { return a.row + '|' + a.name; }
+  function natural(a, b) { return String(a).localeCompare(String(b), 'ja', { numeric: true }); }
+  function uniq(arr) {
+    var seen = {}, out = [];
+    arr.forEach(function (v) { if (v && !seen[v]) { seen[v] = 1; out.push(v); } });
+    return out;
+  }
+  function loadPin() { try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; } }
+  function savePin(p) { try { if (p) localStorage.setItem(PIN_KEY, p); else localStorage.removeItem(PIN_KEY); } catch (e) {} }
+
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      r[fn].apply(r, args);
+    });
+  }
+  function errMsg(err) {
+    var m = (err && err.message) ? err.message : String(err);
+    return m.replace(/^Error:\s*/, '').replace(/^Exception:\s*/, '');
+  }
+  function setBusy(b) {
+    state.busy = b;
+    $('busy').hidden = !b;
+    ['saveBtn', 'skipBtn', 'clearBtn', 'reloadBtn', 'loginBtn'].forEach(function (id) { $(id).disabled = b; });
+  }
+  function toast(msg, ok) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.className = 'toast ' + (ok ? 'ok' : 'ng');
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, ok ? 2600 : 5000);
+  }
+  function ask(msg, yesLabel) {
+    return new Promise(function (resolve) {
+      $('modalMsg').textContent = msg;
+      $('modalYes').textContent = yesLabel || 'OK';
+      $('modal').hidden = false;
+      function done(v) {
+        $('modal').hidden = true;
+        $('modalYes').onclick = null; $('modalNo').onclick = null;
+        resolve(v);
+      }
+      $('modalYes').onclick = function () { done(true); };
+      $('modalNo').onclick = function () { done(false); };
+    });
+  }
+
+  /* ---------- login ---------- */
+  function showLogin(msg) {
+    $('loginView').hidden = false;
+    $('mainView').hidden = true;
+    $('reloadBtn').hidden = true;
+    $('logoutBtn').hidden = true;
+    $('loginErr').hidden = !msg;
+    $('loginErr').textContent = msg || '';
+    clearInterval(refreshTimer);
+    setTimeout(function () { $('pinInput').focus(); }, 50);
+  }
+  function showMain() {
+    $('loginView').hidden = true;
+    $('mainView').hidden = false;
+    $('reloadBtn').hidden = false;
+    $('logoutBtn').hidden = false;
+    clearInterval(refreshTimer);
+    refreshTimer = setInterval(function () {
+      if (!document.hidden && !state.busy && $('modal').hidden) load(true);
+    }, AUTO_REFRESH_MS);
+  }
+
+  function isPinError(m) { return /PIN/.test(m); }
+
+  function login(pin) {
+    setBusy(true);
+    return call('liveApi_entryLoad', pin).then(function (data) {
+      state.pin = pin;
+      if ($('rememberPin').checked) savePin(pin); else savePin('');
+      showMain();
+      applyData(data, { autoSelect: true });
+    }).catch(function (err) {
+      var m = errMsg(err);
+      savePin('');
+      showLogin(m);
+    }).then(function () { setBusy(false); });
+  }
+
+  function load(silent) {
+    if (!state.pin) return Promise.resolve();
+    if (!silent) setBusy(true);
+    return call('liveApi_entryLoad', state.pin).then(function (data) {
+      applyData(data, { autoSelect: false });
+      if (!silent) toast('最新の状態に更新しました', true);
+    }).catch(function (err) {
+      var m = errMsg(err);
+      if (isPinError(m)) { state.pin = ''; savePin(''); showLogin(m); }
+      else if (!silent) toast(m, false);
+    }).then(function () { if (!silent) setBusy(false); });
+  }
+
+  /* ---------- data ---------- */
+  function athletes() { return (state.data && state.data.athletes) || []; }
+  function selected() {
+    var k = state.selKey;
+    var list = athletes();
+    for (var i = 0; i < list.length; i++) if (keyOf(list[i]) === k) return list[i];
+    return null;
+  }
+  function visible() {
+    return athletes().filter(function (a) {
+      return (!state.eventFilter || a.event === state.eventFilter) &&
+        (state.groupFilter === 'all' || a.group === state.groupFilter);
+    });
+  }
+  function firstCurrent() {
+    var v = visible();
+    for (var i = 0; i < v.length; i++) if (v[i].status === 'current') return v[i];
+    return null;
+  }
+
+  function applyData(data, opt) {
+    var prevSel = selected();
+    state.data = data;
+    $('subTitle').textContent = data.title || '';
+    $('loadedAt').textContent = data.loadedAt ? '取得 ' + String(data.loadedAt).slice(11, 19) : '';
+
+    var events = uniq(athletes().map(function (a) { return a.event; }));
+    if (!state.eventFilter || events.indexOf(state.eventFilter) === -1) state.eventFilter = events[0] || '';
+    var groups = uniq(athletes().map(function (a) { return a.group; })).sort(natural);
+    if (state.groupFilter !== 'all' && groups.indexOf(state.groupFilter) === -1) state.groupFilter = 'all';
+
+    var sel = selected();
+    if (!sel) {
+      state.selKey = '';
+      state.dirty = false;
+    }
+    if ((opt && opt.autoSelect) || !state.selKey) {
+      var c = firstCurrent();
+      if (c) select(c, true);
+    } else if (sel && !state.dirty) {
+      // 他端末で更新された値をフォームに反映
+      var changed = !prevSel || prevSel.score !== sel.score || prevSel.status !== sel.status;
+      if (changed) fillForm(sel);
+    }
+    renderChips(events, groups);
+    renderForm();
+    renderList();
+  }
+
+  /* ---------- render ---------- */
+  function renderChips(events, groups) {
+    $('eventChips').innerHTML = events.map(function (e) {
+      return '<button type="button" class="chip' + (state.eventFilter === e ? ' active' : '') + '" data-type="event" data-value="' + esc(e) + '">' + esc(e) + '</button>';
+    }).join('');
+    $('groupChips').innerHTML = groups.length > 1 ? ['all'].concat(groups).map(function (g) {
+      var label = g === 'all' ? '全班' : g;
+      return '<button type="button" class="chip sm' + (state.groupFilter === g ? ' active' : '') + '" data-type="group" data-value="' + esc(g) + '">' + esc(label) + '</button>';
+    }).join('') : '';
+  }
+
+  var STATE_LABEL = { current: '試技中', done: '採点済み', wait: '待機', skip: '' };
+
+  function renderForm() {
+    var a = selected();
+    $('formCard').classList.toggle('has-sel', !!a);
+    $('selEmpty').hidden = !!a;
+    $('selBox').hidden = !a;
+    if (!a) return;
+    $('selMeta').innerHTML =
+      (a.order != null && a.order !== '' ? '<span class="ord">' + esc(a.order) + '</span>' : '') +
+      (a.group ? '<span class="tg">' + esc(a.group) + '</span>' : '') +
+      (a.event ? '<span class="tg">' + esc(a.event) + '</span>' : '');
+    $('selName').textContent = a.name;
+    $('selTeam').textContent = a.team || '';
+    var st = $('selState');
+    st.className = 'sel-state ss-' + a.status;
+    st.textContent = a.status === 'skip' ? (a.note || '棄権') : STATE_LABEL[a.status] || '';
+    $('saveBtn').textContent = a.status === 'done' ? '修正して確定' : '確定して速報に反映';
+    updateTotal();
+  }
+
+  function renderList() {
+    var v = visible();
+    $('listTitle').textContent = (state.eventFilter || '選手一覧') + (state.groupFilter !== 'all' ? '（' + state.groupFilter + '）' : '');
+    var done = v.filter(function (a) { return a.status === 'done' || a.status === 'skip'; }).length;
+    $('listCount').textContent = '採点 ' + done + ' / ' + v.length;
+    if (!athletes().length) { $('list').innerHTML = '<div class="empty">「速報集計」シートに選手が登録されていません。</div>'; return; }
+    if (!v.length) { $('list').innerHTML = '<div class="empty">該当する選手はいません。</div>'; return; }
+    $('list').innerHTML = v.map(function (a) {
+      var k = keyOf(a);
+      var cls = 'row' + (a.status === 'current' ? ' current' : '') + (k === state.selKey ? ' sel' : '');
+      var right = a.status === 'done' ? '<div class="sc">' + fmt3(a.score) + '</div>'
+        : '<div class="st">' + esc(a.status === 'skip' ? (a.note || '棄権') : STATE_LABEL[a.status]) + '</div>';
+      return '<button type="button" class="' + cls + '" data-key="' + esc(k) + '">' +
+        '<span class="o">' + esc(a.order == null ? '-' : a.order) + '</span>' +
+        '<span class="w"><span class="n">' + esc(a.name) + '</span><br><span class="t">' + esc([a.team, a.group].filter(Boolean).join(' ・ ')) + '</span></span>' +
+        '<span class="r">' + right + '</span></button>';
+    }).join('');
+  }
+
+  /* ---------- form ---------- */
+  var FIELDS = ['fD', 'fE', 'fND', 'fSB'];
+
+  function fillForm(a) {
+    function v(x) { return (x === null || x === undefined) ? '' : String(x); }
+    if (a && a.status === 'done') {
+      $('fD').value = v(a.d); $('fE').value = v(a.e); $('fND').value = v(a.nd); $('fSB').value = v(a.sb);
+    } else {
+      FIELDS.forEach(function (id) { $(id).value = ''; });
+    }
+    FIELDS.forEach(function (id) { $(id).classList.remove('bad'); });
+    state.dirty = false;
+    updateTotal();
+  }
+
+  function select(a, silent) {
+    state.selKey = keyOf(a);
+    fillForm(a);
+    renderForm();
+    renderList();
+    if (!silent) {
+      $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setTimeout(function () { $('fD').focus({ preventScroll: true }); }, 350);
+    }
+  }
+
+  function readForm() {
+    var vals = {}, ok = true;
+    [['fD', 'd', true], ['fE', 'e', true], ['fND', 'nd', false], ['fSB', 'sb', false]].forEach(function (f) {
+      var raw = half($(f[0]).value);
+      var n = raw === '' ? (f[2] ? null : 0) : num(raw);
+      var bad = n === null;
+      $(f[0]).classList.toggle('bad', bad && raw !== '');
+      if (bad) ok = false;
+      vals[f[1]] = n;
+    });
+    if (vals.nd !== null) vals.nd = Math.abs(vals.nd);
+    vals.ok = ok;
+    return vals;
+  }
+
+  function computeTotal(v) {
+    var t = Math.round(v.d * 1000) + Math.round(v.e * 1000) - Math.round(v.nd * 1000) + Math.round(v.sb * 1000);
+    return Math.max(0, t) / 1000;
+  }
+
+  function updateTotal() {
+    var v = readForm();
+    $('totalOut').textContent = v.ok ? fmt3(computeTotal(v)) : '-';
+  }
+
+  function submit(action, extra) {
+    var a = selected();
+    if (!a) return;
+    var req = { row: a.row, name: a.name, action: action };
+    if (extra) Object.keys(extra).forEach(function (k) { req[k] = extra[k]; });
+    setBusy(true);
+    var currentEvent = a.event;
+    return call('liveApi_entrySave', state.pin, req).then(function (data) {
+      state.dirty = false;
+      var msg = action === 'score' ? a.name + '：' + fmt3(computeTotal(extra)) + ' を反映しました'
+        : action === 'skip' ? a.name + ' を棄権にしました' : a.name + ' の採点を取り消しました';
+      state.selKey = keyOf(a);
+      applyData(data, { autoSelect: false });
+      // 確定・棄権後は同じ種目の次の試技者へ自動で移動
+      if (action !== 'clear') {
+        state.eventFilter = currentEvent;
+        var next = firstCurrent();
+        if (next) select(next, true);
+        renderChips(uniq(athletes().map(function (x) { return x.event; })), uniq(athletes().map(function (x) { return x.group; })).sort(natural));
+        renderForm(); renderList();
+      } else {
+        fillForm(selected()); renderForm();
+      }
+      toast(msg, true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }).catch(function (err) {
+      var m = errMsg(err);
+      if (isPinError(m)) { state.pin = ''; savePin(''); showLogin(m); }
+      else toast(m, false);
+    }).then(function () { setBusy(false); });
+  }
+
+  /* ---------- events ---------- */
+  $('loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pin = half($('pinInput').value);
+    if (!pin) { showLogin('PIN を入力してください。'); return; }
+    login(pin);
+  });
+
+  $('logoutBtn').addEventListener('click', function () {
+    state.pin = ''; savePin('');
+    $('pinInput').value = '';
+    showLogin('');
+  });
+  $('reloadBtn').addEventListener('click', function () { load(false); });
+
+  document.querySelector('.filters').addEventListener('click', function (e) {
+    var b = e.target.closest('.chip');
+    if (!b) return;
+    if (b.dataset.type === 'event') state.eventFilter = b.dataset.value;
+    else state.groupFilter = b.dataset.value;
+    if (!state.dirty) {
+      var c = firstCurrent();
+      if (c) select(c, true);
+      else { state.selKey = ''; fillForm(null); }
+    }
+    applyData(state.data, { autoSelect: false });
+  });
+
+  $('list').addEventListener('click', function (e) {
+    var b = e.target.closest('.row');
+    if (!b) return;
+    var k = b.dataset.key;
+    var a = athletes().filter(function (x) { return keyOf(x) === k; })[0];
+    if (!a) return;
+    if (state.dirty && k !== state.selKey) {
+      ask('入力中の得点は保存されていません。\n別の選手に切り替えますか？', '切り替える').then(function (yes) { if (yes) select(a); });
+      return;
+    }
+    select(a);
+  });
+
+  FIELDS.forEach(function (id, i) {
+    var el = $(id);
+    el.addEventListener('input', function () { state.dirty = true; updateTotal(); });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (i < FIELDS.length - 1) $(FIELDS[i + 1]).focus();
+        else $('saveBtn').focus();
+      }
+    });
+    el.addEventListener('focus', function () { el.select(); });
+  });
+
+  $('scoreForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (state.busy) return;
+    var a = selected();
+    if (!a) return;
+    var v = readForm();
+    if (!v.ok) { toast('D と E は必須です。数値で入力してください。', false); return; }
+    var total = computeTotal(v);
+    var msg = a.name + '（' + a.event + '）\n\nD ' + v.d + ' / E ' + v.e + ' / ND ' + v.nd + ' / SB ' + v.sb +
+      '\n決定点 ' + fmt3(total) + '\n\n' + (a.status === 'done' ? '採点済みの得点を上書きします。よろしいですか？' : 'この得点で確定しますか？');
+    ask(msg, '確定').then(function (yes) {
+      if (yes) submit('score', { d: v.d, e: v.e, nd: v.nd, sb: v.sb });
+    });
+  });
+
+  $('skipBtn').addEventListener('click', function () {
+    var a = selected();
+    if (!a || state.busy) return;
+    ask(a.name + '（' + a.event + '）を「棄権」にしますか？\n入力済みの得点は消去されます。', '棄権にする').then(function (yes) {
+      if (yes) submit('skip', { note: '棄権' });
+    });
+  });
+
+  $('clearBtn').addEventListener('click', function () {
+    var a = selected();
+    if (!a || state.busy) return;
+    ask(a.name + '（' + a.event + '）の採点を取り消して未採点に戻しますか？', '取り消す').then(function (yes) {
+      if (yes) submit('clear');
+    });
+  });
+
+  window.addEventListener('beforeunload', function (e) {
+    if (state.dirty) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  /* ---------- start ---------- */
+  var saved = loadPin();
+  if (saved) { $('pinInput').value = saved; login(saved); }
+  else showLogin('');
+})();
+</script>
+</body>
+</html>

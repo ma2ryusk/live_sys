@@ -21,7 +21,16 @@ const CONFIG = {
     VIDEO: 'B2',        // YouTube ライブ URL または 動画ID
     STATUS: 'B3',       // LIVE / STANDBY / ENDED
     ANNOUNCEMENT: 'B4', // 連絡事項・タイムテーブル
-    TIMETABLE: 'B5'     // （任意）タイムテーブル専用欄。空欄なら表示しない
+    TIMETABLE: 'B5',    // （任意）タイムテーブル専用欄。空欄なら表示しない
+    ENTRY_PIN: 'B6'     // 得点入力画面の PIN（空欄なら入力画面は使用不可）。コードに書かずシートで管理
+  },
+
+  // ---- 得点入力画面（?mode=entry）----
+  ENTRY_PAGE_TITLE: '得点入力',
+  ENTRY_MAX_FAILS: 20,       // PIN 失敗がこの回数に達したら一定時間ロック
+  ENTRY_LOCK_SECONDS: 600,   // ロック時間（秒）
+  ENTRY_LIMITS: {            // 入力値の許容範囲
+    D: [0, 20], E: [0, 10], ND: [0, 10], SB: [0, 2]
   },
 
   // ---- 採点・速報シート ----
@@ -94,6 +103,11 @@ function liveApi_doGet(e) {
   if (mode === 'live_json') {
     return liveApi_jsonOutput_(liveApi_getJsonString());
   }
+  if (mode === 'entry') {
+    return HtmlService.createHtmlOutputFromFile('entry')
+      .setTitle(CONFIG.ENTRY_PAGE_TITLE)
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+  }
   return liveApi_jsonOutput_(JSON.stringify({ ok: false, error: 'unsupported mode: ' + mode }));
 }
 
@@ -130,14 +144,16 @@ function liveApi_setupSheets() {
 
   if (!ss.getSheetByName(CONFIG.SETTINGS_SHEET_NAME)) {
     var st = ss.insertSheet(CONFIG.SETTINGS_SHEET_NAME, 0);
-    st.getRange('A1:B5').setValues([
+    st.getRange('A1:B6').setValues([
       ['大会タイトル', CONFIG.DEFAULT_TITLE],
       ['YouTube URL / 動画ID', ''],
       ['配信ステータス', 'STANDBY'],
       ['連絡事項', '得点は審判確定後、順次反映されます。'],
-      ['タイムテーブル（任意）', '9:00 受付\n9:45 開会式\n10:00〜12:00 第1ローテーション']
+      ['タイムテーブル（任意）', '9:00 受付\n9:45 開会式\n10:00〜12:00 第1ローテーション'],
+      ['入力用PIN（非公開）', '']
     ]);
-    st.getRange('A1:A5').setFontWeight('bold').setBackground('#e2e8f0');
+    st.getRange('A1:A6').setFontWeight('bold').setBackground('#e2e8f0');
+    st.getRange('B6').setNumberFormat('@'); // 先頭0の PIN を保持
     st.getRange('B4:B5').setWrap(true).setVerticalAlignment('top');
     st.setColumnWidth(1, 170);
     st.setColumnWidth(2, 420);
@@ -457,4 +473,144 @@ function liveApi_readAthletes_(ss) {
   }
 
   return list;
+}
+
+/* ============================================================
+ *  得点入力画面（?mode=entry）用 API
+ *  entry.html から google.script.run で呼び出される。
+ *  すべての関数で PIN（配信設定!B6）を検証する。
+ * ============================================================ */
+
+/** 入力画面の初期表示・一覧更新用（キャッシュを通さず最新を読む） */
+function liveApi_entryLoad(pin) {
+  liveApi_checkPin_(pin);
+  return liveApi_entrySnapshot_();
+}
+
+/**
+ * 得点の保存・棄権・取消
+ * req = { row, name, action: 'score'|'skip'|'clear', d, e, nd, sb, note }
+ */
+function liveApi_entrySave(pin, req) {
+  liveApi_checkPin_(pin);
+  if (!req || typeof req !== 'object') throw new Error('不正なリクエストです。');
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ss = liveApi_getSpreadsheet_();
+    var sheet = ss.getSheetByName(CONFIG.SCORE_SHEET_NAME);
+    if (!sheet) throw new Error('シート「' + CONFIG.SCORE_SHEET_NAME + '」がありません。');
+
+    var C = CONFIG.COLUMNS;
+    var row = Math.floor(Number(req.row));
+    if (!isFinite(row) || row < CONFIG.DATA_START_ROW || row > sheet.getLastRow()) {
+      throw new Error('対象の行が見つかりません。一覧を更新してください。');
+    }
+    // 行の挿入・並べ替えで別の選手に書き込まないよう氏名を照合
+    var nameNow = String(sheet.getRange(row, C.NAME).getDisplayValue() || '').trim();
+    if (nameNow !== String(req.name || '').trim()) {
+      throw new Error('シートの行が変更されています。一覧を更新してからやり直してください。');
+    }
+
+    var scoreCell = sheet.getRange(row, C.SCORE);
+    var hasFormula = !!scoreCell.getFormula();
+    var action = String(req.action || '');
+    var result = null;
+
+    if (action === 'score') {
+      var L = CONFIG.ENTRY_LIMITS;
+      var d = liveApi_entryNum_(req.d, 'D', L.D, true);
+      var e = liveApi_entryNum_(req.e, 'E', L.E, true);
+      var nd = Math.abs(liveApi_entryNum_(req.nd, 'ND', L.ND, false));
+      var sb = liveApi_entryNum_(req.sb, 'SB', L.SB, false);
+      var total = liveApi_round3_(Math.max(0, (Math.round(d * 1000) + Math.round(e * 1000) - Math.round(nd * 1000) + Math.round(sb * 1000)) / 1000));
+
+      sheet.getRange(row, C.D).setValue(d);
+      sheet.getRange(row, C.E).setValue(e);
+      sheet.getRange(row, C.ND).setValue(nd);
+      sheet.getRange(row, C.SB).setValue(sb);
+      // 決定点が数式なら数式に任せ、値セルなら計算値を書き込む
+      if (!hasFormula) scoreCell.setValue(total);
+      result = total;
+    } else if (action === 'skip') {
+      liveApi_clearSubs_(sheet, row);
+      scoreCell.setValue(String(req.note || '棄権').slice(0, 20));
+    } else if (action === 'clear') {
+      liveApi_clearSubs_(sheet, row);
+      if (!hasFormula) scoreCell.clearContent();
+    } else {
+      throw new Error('不明な操作です: ' + action);
+    }
+
+    SpreadsheetApp.flush();
+    // スクリプトからの書き込みでは onEdit が発火しないため、ここでキャッシュを消す
+    CacheService.getScriptCache().remove(CONFIG.CACHE_KEY);
+
+    var snap = liveApi_entrySnapshot_();
+    snap.saved = { row: row, action: action, score: result };
+    return snap;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function liveApi_getSpreadsheet_() {
+  return CONFIG.SPREADSHEET_ID
+    ? SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID)
+    : SpreadsheetApp.getActiveSpreadsheet();
+}
+
+function liveApi_entrySnapshot_() {
+  var ss = liveApi_getSpreadsheet_();
+  var settings = liveApi_readSettings_(ss);
+  return {
+    title: settings.title,
+    status: settings.status,
+    athletes: liveApi_readAthletes_(ss),
+    loadedAt: liveApi_formatNow_()
+  };
+}
+
+function liveApi_clearSubs_(sheet, row) {
+  var C = CONFIG.COLUMNS;
+  [C.D, C.E, C.ND, C.SB].forEach(function (col) {
+    sheet.getRange(row, col).clearContent();
+  });
+}
+
+function liveApi_entryNum_(v, label, range, required) {
+  var s = (v === null || v === undefined) ? '' : String(v).trim();
+  if (s === '') {
+    if (required) throw new Error(label + ' を入力してください。');
+    return 0;
+  }
+  var n = liveApi_toNumber_(s);
+  if (n === null) throw new Error(label + ' は数値で入力してください。');
+  var a = Math.abs(n);
+  if (label !== 'ND' && n < range[0]) throw new Error(label + ' は ' + range[0] + ' 以上で入力してください。');
+  if (a > range[1]) throw new Error(label + ' は ' + range[1] + ' 以下で入力してください。');
+  return liveApi_round3_(n);
+}
+
+/** PIN 検証（総当たり対策として失敗回数で一時ロック） */
+function liveApi_checkPin_(pin) {
+  var cache = CacheService.getScriptCache();
+  var failKey = 'ENTRY_PIN_FAILS';
+  var fails = Number(cache.get(failKey) || 0);
+  if (fails >= CONFIG.ENTRY_MAX_FAILS) {
+    throw new Error('PIN の誤入力が続いたため一時的にロックしています。しばらくしてから再度お試しください。');
+  }
+
+  var ss = liveApi_getSpreadsheet_();
+  var sheet = ss.getSheetByName(CONFIG.SETTINGS_SHEET_NAME);
+  var expected = liveApi_cell_(sheet, CONFIG.SETTINGS_CELLS.ENTRY_PIN).trim();
+  if (!expected) {
+    throw new Error('入力用PINが未設定です。「' + CONFIG.SETTINGS_SHEET_NAME + '」シートの ' + CONFIG.SETTINGS_CELLS.ENTRY_PIN + ' に PIN を入力してください。');
+  }
+  if (String(pin == null ? '' : pin).trim() !== expected) {
+    cache.put(failKey, String(fails + 1), CONFIG.ENTRY_LOCK_SECONDS);
+    Utilities.sleep(800);
+    throw new Error('PIN が違います。');
+  }
 }
