@@ -27,7 +27,7 @@ const CONFIG = {
   // ---- 得点入力画面（?mode=entry）----
   ENTRY_PAGE_TITLE: '得点入力',
   ENTRY_LIMITS: {            // 入力値の許容範囲
-    D: [0, 20], E: [0, 10], ND: [0, 10], SB: [0, 2]
+    D: [0, 20], E: [0, 10], ND: [0, 10], SB: [0, 2], HB: [0, 2]
   },
 
   // ---- 採点・速報シート ----
@@ -43,7 +43,8 @@ const CONFIG = {
     E: 7,      // G: Eスコア
     ND: 8,     // H: ND（減点）
     SB: 9,     // I: SB（加点）
-    SCORE: 10  // J: 決定点
+    HB: 10,    // J: 高校加点
+    SCORE: 11  // K: 決定点
   },
 
   // 「試技中」を判定する単位: 'event'（種目ごと） / 'group'（班ごと） / 'event_group'（種目×班ごと）
@@ -159,19 +160,18 @@ function liveApi_setupSheets() {
 
   if (!ss.getSheetByName(CONFIG.SCORE_SHEET_NAME)) {
     var sc = ss.insertSheet(CONFIG.SCORE_SHEET_NAME, 1);
-    sc.getRange(1, 1, 1, 10).setValues([['班', '試技順', '所属', '氏名', '種目', 'Dスコア', 'Eスコア', 'ND', 'SB', '決定点']])
+    sc.getRange(1, 1, 1, 11).setValues([['班', '試技順', '所属', '氏名', '種目', 'Dスコア', 'Eスコア', 'ND', 'SB', '高校加点', '決定点']])
       .setFontWeight('bold').setBackground('#0f2342').setFontColor('#ffffff');
-    sc.getRange(2, 1, 2, 10).setValues([
-      ['1班', 1, '鯖江高校', 'サンプル 選手1', 'ゆか', 4.8, 8.55, 0, 0.1, ''],
-      ['1班', 2, '鯖江高校', 'サンプル 選手2', 'ゆか', '', '', '', '', '']
+    sc.getRange(2, 1, 2, 11).setValues([
+      ['1班', 1, '鯖江高校', 'サンプル 選手1', 'ゆか', 4.8, 8.55, 0, 0.1, 0, ''],
+      ['1班', 2, '鯖江高校', 'サンプル 選手2', 'ゆか', '', '', '', '', '', '']
     ]);
-    // 決定点 = D + E - ND + SB（D/E が未入力なら空欄）
-    sc.getRange('J2:J3').setFormulas([
-      ['=IF(OR(F2="",G2=""),"",F2+G2-H2+I2)'],
-      ['=IF(OR(F3="",G3=""),"",F3+G3-H3+I3)']
+    // 決定点 = D + E - ND + SB + 高校加点（D/E が未入力なら空欄）
+    sc.getRange('K2:K3').setFormulas([
+      [liveApi_scoreFormula_(2)],
+      [liveApi_scoreFormula_(3)]
     ]);
-    sc.getRange('F2:J1000').setNumberFormat('0.000');
-    sc.getRange('F2:I1000').setNumberFormat('0.0##');
+    liveApi_applyScoreFormats_(sc);
     sc.setFrozenRows(1);
   }
 
@@ -419,7 +419,7 @@ function liveApi_readAthletes_(ss) {
   if (lastRow < startRow) return [];
 
   var C = CONFIG.COLUMNS;
-  var maxCol = Math.max(C.GROUP, C.ORDER, C.TEAM, C.NAME, C.EVENT, C.D, C.E, C.ND, C.SB, C.SCORE);
+  var maxCol = Math.max(C.GROUP, C.ORDER, C.TEAM, C.NAME, C.EVENT, C.D, C.E, C.ND, C.SB, C.HB, C.SCORE);
   var numRows = lastRow - startRow + 1;
 
   var range = sheet.getRange(startRow, 1, numRows, maxCol);
@@ -447,6 +447,7 @@ function liveApi_readAthletes_(ss) {
       e: liveApi_parseSub_(v[C.E - 1], dv[C.E - 1]),
       nd: liveApi_parseSub_(v[C.ND - 1], dv[C.ND - 1]),
       sb: liveApi_parseSub_(v[C.SB - 1], dv[C.SB - 1]),
+      hb: liveApi_parseSub_(v[C.HB - 1], dv[C.HB - 1]),
       score: sc.score,
       note: sc.note,
       status: sc.status
@@ -483,7 +484,7 @@ function liveApi_entryLoad() {
 
 /**
  * 得点の保存・棄権・取消
- * req = { row, name, action: 'score'|'skip'|'clear', d, e, nd, sb, note }
+ * req = { row, name, action: 'score'|'skip'|'clear', d, e, nd, sb, hb, note }
  */
 function liveApi_entrySave(req) {
   if (!req || typeof req !== 'object') throw new Error('不正なリクエストです。');
@@ -517,12 +518,14 @@ function liveApi_entrySave(req) {
       var e = liveApi_entryNum_(req.e, 'E', L.E, true);
       var nd = Math.abs(liveApi_entryNum_(req.nd, 'ND', L.ND, false));
       var sb = liveApi_entryNum_(req.sb, 'SB', L.SB, false);
-      var total = liveApi_round3_(Math.max(0, (Math.round(d * 1000) + Math.round(e * 1000) - Math.round(nd * 1000) + Math.round(sb * 1000)) / 1000));
+      var hb = liveApi_entryNum_(req.hb, '高校加点', L.HB, false);
+      var total = liveApi_round3_(Math.max(0, (Math.round(d * 1000) + Math.round(e * 1000) - Math.round(nd * 1000) + Math.round(sb * 1000) + Math.round(hb * 1000)) / 1000));
 
       sheet.getRange(row, C.D).setValue(d);
       sheet.getRange(row, C.E).setValue(e);
       sheet.getRange(row, C.ND).setValue(nd);
       sheet.getRange(row, C.SB).setValue(sb);
+      sheet.getRange(row, C.HB).setValue(hb);
       // 決定点が数式なら数式に任せ、値セルなら計算値を書き込む
       if (!hasFormula) scoreCell.setValue(total);
       result = total;
@@ -567,9 +570,82 @@ function liveApi_entrySnapshot_() {
 
 function liveApi_clearSubs_(sheet, row) {
   var C = CONFIG.COLUMNS;
-  [C.D, C.E, C.ND, C.SB].forEach(function (col) {
+  [C.D, C.E, C.ND, C.SB, C.HB].forEach(function (col) {
     sheet.getRange(row, col).clearContent();
   });
+}
+
+/** 列番号 → 列記号（1 → A） */
+function liveApi_colLetter_(n) {
+  var s = '';
+  while (n > 0) {
+    var m = (n - 1) % 26;
+    s = String.fromCharCode(65 + m) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+/** 決定点の数式：D + E − ND + SB + 高校加点（D/E 未入力なら空欄） */
+function liveApi_scoreFormula_(row) {
+  var C = CONFIG.COLUMNS;
+  var c = function (col) { return liveApi_colLetter_(col) + row; };
+  return '=IF(OR(' + c(C.D) + '="",' + c(C.E) + '=""),"",' +
+    c(C.D) + '+' + c(C.E) + '-' + c(C.ND) + '+' + c(C.SB) + '+' + c(C.HB) + ')';
+}
+
+/** 表示形式：D は小数1桁、E は小数2桁、決定点は小数3桁 */
+function liveApi_applyScoreFormats_(sheet) {
+  var C = CONFIG.COLUMNS;
+  var start = CONFIG.DATA_START_ROW;
+  var rows = Math.max(sheet.getMaxRows() - start + 1, 1);
+  sheet.getRange(start, C.D, rows, 1).setNumberFormat('0.0');
+  sheet.getRange(start, C.E, rows, 1).setNumberFormat('0.00');
+  [C.ND, C.SB, C.HB].forEach(function (col) {
+    sheet.getRange(start, col, rows, 1).setNumberFormat('0.0##');
+  });
+  sheet.getRange(start, C.SCORE, rows, 1).setNumberFormat('0.000');
+}
+
+/**
+ * 旧レイアウト（J列 = 決定点）から新レイアウト（J列 = 高校加点 / K列 = 決定点）へ移行する。
+ * J1 が「決定点」のときだけ実行し、既に移行済みなら何もしない（何度実行しても安全）。
+ */
+function liveApi_migrateHighSchoolBonus() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var sheet = liveApi_getSpreadsheet_().getSheetByName(CONFIG.SCORE_SHEET_NAME);
+    if (!sheet) return 'no sheet';
+    var C = CONFIG.COLUMNS;
+    var hbHead = String(sheet.getRange(1, C.HB).getDisplayValue()).trim();
+    if (hbHead === '高校加点') return 'already migrated';
+    if (hbHead !== '決定点') return 'skipped: unexpected header "' + hbHead + '"';
+
+    sheet.insertColumnBefore(C.HB);
+    sheet.getRange(1, C.SB).copyTo(sheet.getRange(1, C.HB), { formatOnly: true });
+    sheet.getRange(1, C.HB).setValue('高校加点');
+
+    // 決定点の数式を「＋高校加点」入りに更新（値のセルはそのまま）
+    var last = sheet.getLastRow();
+    var start = CONFIG.DATA_START_ROW;
+    var updated = 0;
+    if (last >= start) {
+      var formulas = sheet.getRange(start, C.SCORE, last - start + 1, 1).getFormulas();
+      for (var i = 0; i < formulas.length; i++) {
+        if (formulas[i][0]) {
+          sheet.getRange(start + i, C.SCORE).setFormula(liveApi_scoreFormula_(start + i));
+          updated++;
+        }
+      }
+    }
+    liveApi_applyScoreFormats_(sheet);
+    SpreadsheetApp.flush();
+    CacheService.getScriptCache().remove(CONFIG.CACHE_KEY);
+    return 'migrated: formulas updated=' + updated;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function liveApi_entryNum_(v, label, range, required) {

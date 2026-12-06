@@ -380,6 +380,13 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0
     return /^[-+]?(\d+(\.\d+)?|\.\d+)$/.test(s) ? parseFloat(s) : null;
   }
   function fmtScore(n) { return Number(n).toFixed(3); }
+  // 指定桁で固定表示（D:1桁 / E:2桁）。数値でなければそのまま、空なら '-'
+  function fmtFixed(v, digits) {
+    const n = toNum(v);
+    if (n !== null) return n.toFixed(digits);
+    const s = str(v);
+    return s || '-';
+  }
   function fmtSub(v) {
     const n = toNum(v);
     if (n !== null) {
@@ -519,7 +526,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0
         group: str(a.group),
         order: a.order == null ? '' : str(a.order),
         team, name, event,
-        d: a.d, e: a.e, nd: a.nd, sb: a.sb,
+        d: a.d, e: a.e, nd: a.nd, sb: a.sb, hb: a.hb,
         score: score === null ? null : Math.round(score * 1000) / 1000,
         status,
         note: str(a.note)
@@ -748,14 +755,16 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0
   }
 
   function breakdownHtml(a) {
-    const items = [['D', a.d, 'd'], ['E', a.e, 'e'], ['ND', a.nd, 'nd'], ['SB', a.sb, 'sb']];
+    const items = [['D', a.d, 'd'], ['E', a.e, 'e'], ['ND', a.nd, 'nd'], ['SB', a.sb, 'sb'], ['高校加点', a.hb, 'hb']];
     return '<div class="bd">' + items.map(([label, v, k]) => {
       const n = toNum(v);
       let cls = '';
-      if (n === null || n === 0) cls = 'zero';
+      if (k === 'd' || k === 'e') cls = '';
+      else if (n === null || n === 0) cls = 'zero';
       else if (k === 'nd') cls = 'neg';
-      else if (k === 'sb') cls = 'pos';
-      return `<span class="${cls}"><b>${label}:</b>${esc(fmtSub(v))}</span>`;
+      else cls = 'pos';
+      const txt = k === 'd' ? fmtFixed(v, 1) : k === 'e' ? fmtFixed(v, 2) : fmtSub(v);
+      return `<span class="${cls}"><b>${label}:</b>${esc(txt)}</span>`;
     }).join('') + '</div>';
   }
 
@@ -837,7 +846,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0
         return `<div class="rk${flash}"><div class="rk-badge${r}">${rank}位</div>` +
           `<div class="rk-main"><div class="rk-name">${esc(a.name)}</div><div class="rk-sub">${sub}</div></div>` +
           `<div class="rk-right"><div class="rk-score">${fmtScore(a.score)}</div>` +
-          `<div class="rk-de">D ${esc(fmtSub(a.d))} / E ${esc(fmtSub(a.e))}</div></div></div>`;
+          `<div class="rk-de">D ${esc(fmtFixed(a.d, 1))} / E ${esc(fmtFixed(a.e, 2))}</div></div></div>`;
       }).join('') + '</div>';
     }
     return html;
@@ -909,11 +918,12 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0
         const e = Math.round((7.6 + ((base * 37) % 30) * 0.05) * 100) / 100;
         const nd = (base % 5 === 2) ? 0.1 : 0;
         const sb = (base % 4 === 1) ? 0.1 : 0;
+        const hb = (base % 3 === 0) ? 0.1 : 0;
         const isDone = i < doneCount;
         athletes.push({
           group: `${ei + 1}班`, order: i + 1, team: teams[n % teams.length], name: names[n], event: ev,
-          d: isDone ? d : null, e: isDone ? e : null, nd: isDone ? nd : null, sb: isDone ? sb : null,
-          score: isDone ? Math.round((d + e - nd + sb) * 1000) / 1000 : null,
+          d: isDone ? d : null, e: isDone ? e : null, nd: isDone ? nd : null, sb: isDone ? sb : null, hb: isDone ? hb : null,
+          score: isDone ? Math.round((d + e - nd + sb + hb) * 1000) / 1000 : null,
           status: isDone ? 'done' : 'pending', note: ''
         });
       }

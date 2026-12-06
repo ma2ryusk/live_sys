@@ -159,11 +159,12 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
             <div class="fld"><label for="fD">D スコア</label><input id="fD" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
             <div class="fld"><label for="fE">E スコア</label><input id="fE" inputmode="decimal" enterkeyhint="next" placeholder="0.000"></div>
             <div class="fld"><label for="fND">ND（減点）</label><input id="fND" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
-            <div class="fld"><label for="fSB">SB（加点）</label><input id="fSB" inputmode="decimal" enterkeyhint="done" placeholder="0.0"></div>
+            <div class="fld"><label for="fSB">SB（加点）</label><input id="fSB" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
+            <div class="fld" style="grid-column:1/-1"><label for="fHB">高校加点</label><input id="fHB" inputmode="decimal" enterkeyhint="done" placeholder="0.0"></div>
           </div>
           <div class="total">
             <span>決定点</span>
-            <div><b id="totalOut">-</b><small>D + E − ND + SB</small></div>
+            <div><b id="totalOut">-</b><small>D + E − ND + SB + 高校加点</small></div>
           </div>
           <div class="acts">
             <button id="saveBtn" class="btn btn-main" type="submit">確定して速報に反映</button>
@@ -427,12 +428,12 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
   }
 
   /* ---------- form ---------- */
-  var FIELDS = ['fD', 'fE', 'fND', 'fSB'];
+  var FIELDS = ['fD', 'fE', 'fND', 'fSB', 'fHB'];
 
   function fillForm(a) {
     function v(x) { return (x === null || x === undefined) ? '' : String(x); }
     if (a && a.status === 'done') {
-      $('fD').value = v(a.d); $('fE').value = v(a.e); $('fND').value = v(a.nd); $('fSB').value = v(a.sb);
+      $('fD').value = v(a.d); $('fE').value = v(a.e); $('fND').value = v(a.nd); $('fSB').value = v(a.sb); $('fHB').value = v(a.hb);
     } else {
       FIELDS.forEach(function (id) { $(id).value = ''; });
     }
@@ -450,7 +451,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
 
   function readForm() {
     var vals = {}, ok = true;
-    [['fD', 'd', true], ['fE', 'e', true], ['fND', 'nd', false], ['fSB', 'sb', false]].forEach(function (f) {
+    [['fD', 'd', true], ['fE', 'e', true], ['fND', 'nd', false], ['fSB', 'sb', false], ['fHB', 'hb', false]].forEach(function (f) {
       var raw = half($(f[0]).value);
       var n = raw === '' ? (f[2] ? null : 0) : num(raw);
       var bad = n === null;
@@ -463,7 +464,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
     return vals;
   }
   function computeTotal(v) {
-    var t = Math.round(v.d * 1000) + Math.round(v.e * 1000) - Math.round(v.nd * 1000) + Math.round(v.sb * 1000);
+    var t = Math.round(v.d * 1000) + Math.round(v.e * 1000) - Math.round(v.nd * 1000) + Math.round(v.sb * 1000) + Math.round(v.hb * 1000);
     return Math.max(0, t) / 1000;
   }
   function updateTotal() {
@@ -574,10 +575,10 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
     var v = readForm();
     if (!v.ok) { toast('D と E は必須です。数値で入力してください。', false); return; }
     var total = computeTotal(v);
-    var msg = (a.group ? a.group + ' ' : '') + a.name + '（' + a.event + '）\n\nD ' + v.d + ' / E ' + v.e + ' / ND ' + v.nd + ' / SB ' + v.sb +
+    var msg = (a.group ? a.group + ' ' : '') + a.name + '（' + a.event + '）\n\nD ' + v.d.toFixed(1) + ' / E ' + v.e.toFixed(2) + ' / ND ' + v.nd + ' / SB ' + v.sb + ' / 高校加点 ' + v.hb +
       '\n決定点 ' + fmt3(total) + '\n\n' + (a.status === 'done' ? '採点済みの得点を上書きします。よろしいですか？' : 'この得点で確定しますか？');
     ask(msg, '確定').then(function (yes) {
-      if (yes) submit('score', { d: v.d, e: v.e, nd: v.nd, sb: v.sb });
+      if (yes) submit('score', { d: v.d, e: v.e, nd: v.nd, sb: v.sb, hb: v.hb });
     });
   });
 
