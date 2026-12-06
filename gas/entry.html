@@ -435,7 +435,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:12px;min-width:0
   function setSB(on) {
     var b = $('fSB');
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    b.textContent = on ? '有り（+0.1）' : '無し';
+    b.textContent = on ? '有り' : '無し';
   }
   function sbOn() { return $('fSB').getAttribute('aria-pressed') === 'true'; }
 
