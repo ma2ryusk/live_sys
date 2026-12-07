@@ -28,6 +28,10 @@ const CONFIG = {
   PUBLIC_PAGE_URL: 'https://ma2ryusk.github.io/live_sys/',
   PUBLIC_PAGE_LABEL: '速報ページURL（観客用）',
   PUBLIC_PAGE_QR_LABEL: '速報ページQRコード',
+  // GAS Web アプリの URL（/exec）。得点入力画面の URL はこれ + ?mode=entry。空欄なら ScriptApp から取得
+  WEBAPP_URL: 'https://script.google.com/macros/s/AKfycbyoM59BTqZ1QXnnuWLX4sFk9_gSvqjqYsDDlv0A9YLT6pIrA1s9CkVDXXAMBbhcZOgP/exec',
+  ENTRY_URL_LABEL: '得点入力URL（記録係用）',
+  ENTRY_URL_QR_LABEL: '得点入力QRコード',
 
   // ---- 得点入力画面（?mode=entry）----
   ENTRY_PAGE_TITLE: '得点入力',
@@ -689,7 +693,7 @@ function liveApi_onOpen() {
       .addItem('選手名簿シートを作成', 'liveApi_createRosterSheet')
       .addItem('名簿から速報集計を作成', 'liveApi_buildScoreFromRoster')
       .addSeparator()
-      .addItem('速報ページのURLを出力', 'liveApi_writePublicPageUrl')
+      .addItem('速報ページ・入力画面のURLを出力', 'liveApi_writePublicPageUrl')
       .addItem('マニュアルを作成／更新', 'liveApi_createManualSheet')
       .addItem('速報キャッシュをクリア', 'liveApi_clearCache')
       .addToUi();
@@ -701,13 +705,16 @@ function liveApi_onOpen() {
 /** 「マニュアル」シートを作成（既存なら作り直し） */
 function liveApi_createManualSheet() {
   var ss = liveApi_getSpreadsheet_();
+  // 既存のマニュアルは削除して同じ位置に作り直す
+  // （clear() では結合セル・行の高さが残り、行数が変わると本文が結合セルに隠れるため）
   var sheet = ss.getSheetByName(MANUAL_SHEET_NAME);
+  var pos = 0;
   if (sheet) {
-    sheet.clear();
-    sheet.clearConditionalFormatRules();
-  } else {
-    sheet = ss.insertSheet(MANUAL_SHEET_NAME, 0);
+    pos = sheet.getIndex() - 1;
+    if (ss.getSheets().length === 1) ss.insertSheet(); // 最後の 1 枚は削除できないため
+    ss.deleteSheet(sheet);
   }
+  sheet = ss.insertSheet(MANUAL_SHEET_NAME, Math.min(pos, ss.getSheets().length));
 
   var C = CONFIG.COLUMNS;
   var col = function (n) { return liveApi_colLetter_(n) + '列'; };
@@ -722,7 +729,7 @@ function liveApi_createManualSheet() {
   var rows = [
     ['#', '1. このシステムについて'],
     ['概要', 'YouTube ライブ映像と得点速報を 1 画面にまとめた、スマホ向けの速報システムです。このスプレッドシートがデータの元になります。'],
-    ['観客用 速報ページ', CONFIG.PUBLIC_PAGE_URL + '（GitHub Pages で公開している index.html）。メニュー「速報システム → 速報ページのURLを出力」で配信設定シートに URL と QR コードを書き出せます。15 秒ごとに自動更新され、映像・試技中の選手・得点・ランキング・連絡事項を表示します。'],
+    ['観客用 速報ページ', CONFIG.PUBLIC_PAGE_URL + '（GitHub Pages で公開している index.html）。メニュー「速報システム → 速報ページ・入力画面のURLを出力」で配信設定シートに URL と QR コードを書き出せます。15 秒ごとに自動更新され、映像・試技中の選手・得点・ランキング・連絡事項を表示します。'],
     ['得点入力画面', 'GAS の Web アプリ URL の末尾に ?mode=entry を付けた URL。記録係がスマホで得点を入力すると、この「' + score + '」シートに書き込まれます。'],
     ['反映までの時間', '最大で約 35 秒（API キャッシュ ' + CONFIG.CACHE_SECONDS + ' 秒 ＋ ページの自動更新 15 秒）。シートを手で編集した場合や入力画面から保存した場合はキャッシュが即時クリアされます。'],
     ['', ''],
@@ -995,35 +1002,49 @@ function liveApi_buildScoreFromRoster() {
   });
   if (!list.length) { say('出場種目にチェックが入っている選手がいません。'); return 'empty'; }
 
+  var C = CONFIG.COLUMNS;
+  var start = CONFIG.DATA_START_ROW;
+  var score = ss.getSheetByName(CONFIG.SCORE_SHEET_NAME);
+  if (!score) {
+    liveApi_setupSheets();
+    score = ss.getSheetByName(CONFIG.SCORE_SHEET_NAME);
+    if (score.getLastRow() >= start) score.getRange(start, 1, score.getLastRow() - start + 1, C.SCORE).clearContent();
+  }
+
+  // 名簿に無くなる採点済みの行（氏名・種目）
+  var lostOf = function (keep) {
+    var names = {};
+    list.forEach(function (x) { names[x.a.name + '\u0001' + x.event] = true; });
+    return Object.keys(keep).filter(function (k) { return !names[k]; })
+      .map(function (k) { return k.replace('\u0001', '・'); });
+  };
+
+  // 確認ダイアログはロックの外で出す（ダイアログ表示中に入力画面からの保存が止まらないように）
+  var pre = liveApi_collectScores_(score);
+  var preLost = lostOf(pre.keep);
+  if (ui) {
+    var msg = '「' + CONFIG.SCORE_SHEET_NAME + '」を名簿から作り直します。\n\n' +
+      '・' + data.athletes.length + ' 名 / ' + list.length + ' 試技（' + data.events.join('・') + '）\n' +
+      '・採点済みの得点 ' + (pre.count - preLost.length) + ' 件は引き継ぎます。';
+    if (preLost.length) {
+      msg += '\n\n⚠ 次の ' + preLost.length + ' 件は名簿に無いため得点が消えます：\n' + preLost.slice(0, 15).join('\n') +
+        (preLost.length > 15 ? '\n…ほか ' + (preLost.length - 15) + ' 件' : '');
+    }
+    msg += '\n\n実行しますか？';
+    if (ui.alert('名簿から速報集計を作成', msg, ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return 'cancelled';
+  } else if (preLost.length) {
+    throw new Error('名簿に無い採点済みの行があります（' + preLost.join('、') + '）。メニューから実行してください。');
+  }
+
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    var C = CONFIG.COLUMNS;
-    var start = CONFIG.DATA_START_ROW;
-    var score = ss.getSheetByName(CONFIG.SCORE_SHEET_NAME);
-    if (!score) {
-      liveApi_setupSheets();
-      score = ss.getSheetByName(CONFIG.SCORE_SHEET_NAME);
-      if (score.getLastRow() >= start) score.getRange(start, 1, score.getLastRow() - start + 1, C.SCORE).clearContent();
-    }
-
-    // 既存の得点を 氏名×種目 で控える
-    var keep = {}, keepCount = 0;
-    var last = score.getLastRow();
-    if (last >= start) {
-      var rng = score.getRange(start, 1, last - start + 1, C.SCORE);
-      var vals = rng.getValues(), forms = rng.getFormulas();
-      vals.forEach(function (r, i) {
-        var name = String(r[C.NAME - 1]).trim();
-        if (!name) return;
-        var subs = [C.D, C.E, C.ND, C.SB, C.HB].map(function (col) { return r[col - 1]; });
-        var scoreFormula = !!forms[i][C.SCORE - 1];
-        var scoreVal = scoreFormula ? '' : r[C.SCORE - 1];
-        var has = subs.some(function (x) { return x !== '' && x !== null; }) || (scoreVal !== '' && scoreVal !== null);
-        if (!has) return;
-        keep[name + '\u0001' + String(r[C.EVENT - 1]).trim()] = { subs: subs, formula: scoreFormula, score: scoreVal, used: false };
-        keepCount++;
-      });
+    // ロック後に読み直す（確認中に入力画面から保存された得点も引き継ぐ）
+    var keep = liveApi_collectScores_(score).keep;
+    var newLost = lostOf(keep).filter(function (k) { return preLost.indexOf(k) === -1; });
+    if (newLost.length) {
+      say('確認中に、名簿に無い選手の得点が入力されました（' + newLost.join('、') + '）。\n内容を確認してからもう一度実行してください。');
+      return 'aborted';
     }
 
     var out = list.map(function (x, i) {
@@ -1046,23 +1067,6 @@ function liveApi_buildScoreFromRoster() {
       return r;
     });
 
-    var lost = Object.keys(keep).filter(function (k) { return !keep[k].used; })
-      .map(function (k) { return k.replace('\u0001', '・'); });
-
-    if (ui) {
-      var msg = '「' + CONFIG.SCORE_SHEET_NAME + '」を名簿から作り直します。\n\n' +
-        '・' + data.athletes.length + ' 名 / ' + out.length + ' 試技（' + data.events.join('・') + '）\n' +
-        '・採点済みの得点 ' + (keepCount - lost.length) + ' 件は引き継ぎます。';
-      if (lost.length) {
-        msg += '\n\n⚠ 次の ' + lost.length + ' 件は名簿に無いため得点が消えます：\n' + lost.slice(0, 15).join('\n') +
-          (lost.length > 15 ? '\n…ほか ' + (lost.length - 15) + ' 件' : '');
-      }
-      msg += '\n\n実行しますか？';
-      if (ui.alert('名簿から速報集計を作成', msg, ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return 'cancelled';
-    } else if (lost.length) {
-      throw new Error('名簿に無い採点済みの行があります（' + lost.join('、') + '）。メニューから実行してください。');
-    }
-
     // 書き込み（データ部分をクリアしてから一括）
     var maxRows = score.getMaxRows();
     if (maxRows >= start) score.getRange(start, 1, maxRows - start + 1, C.SCORE).clearContent();
@@ -1079,19 +1083,47 @@ function liveApi_buildScoreFromRoster() {
   return 'built: ' + list.length;
 }
 
+/** 速報集計の採点済みデータを 氏名×種目 で控える */
+function liveApi_collectScores_(score) {
+  var C = CONFIG.COLUMNS;
+  var start = CONFIG.DATA_START_ROW;
+  var keep = {}, count = 0;
+  var last = score.getLastRow();
+  if (last >= start) {
+    var rng = score.getRange(start, 1, last - start + 1, C.SCORE);
+    var vals = rng.getValues(), forms = rng.getFormulas();
+    vals.forEach(function (r, i) {
+      var name = String(r[C.NAME - 1]).trim();
+      if (!name) return;
+      var subs = [C.D, C.E, C.ND, C.SB, C.HB].map(function (col) { return r[col - 1]; });
+      var scoreFormula = !!forms[i][C.SCORE - 1];
+      var scoreVal = scoreFormula ? '' : r[C.SCORE - 1];
+      var has = subs.some(function (x) { return x !== '' && x !== null; }) || (scoreVal !== '' && scoreVal !== null);
+      if (!has) return;
+      var k = name + '\u0001' + String(r[C.EVENT - 1]).trim();
+      if (!keep[k]) count++;
+      keep[k] = { subs: subs, formula: scoreFormula, score: scoreVal, used: false };
+    });
+  }
+  return { keep: keep, count: count };
+}
+
 function liveApi_toast_(msg) {
   try { liveApi_getSpreadsheet_().toast(msg, '速報システム', 5); } catch (e) { console.log(msg); }
 }
 
 /* ============================================================
- *  速報ページ URL の出力
- *  「配信設定」シートに 観客用 速報ページの URL（リンク）と QR コードを書き出す。
+ *  速報ページ・得点入力画面の URL 出力
+ *  「配信設定」シートに次の 4 行を書き出す（URL はリンク、QR はスマホで読み取り用）。
+ *    速報ページURL（観客用） / 速報ページQRコード
+ *    得点入力URL（記録係用） / 得点入力QRコード
  *  既に出力済みならその行を更新し、無ければ使用中の行の 1 行下（最低でも 7 行目）に追加。
- *  ※この行はプログラム（速報 API）からは読みません。
+ *  ※これらの行はプログラム（速報 API）からは読みません。
  * ============================================================ */
 function liveApi_writePublicPageUrl() {
-  var url = String(CONFIG.PUBLIC_PAGE_URL || '').trim();
-  if (!url) throw new Error('CONFIG.PUBLIC_PAGE_URL が未設定です。');
+  var pageUrl = String(CONFIG.PUBLIC_PAGE_URL || '').trim();
+  if (!pageUrl) throw new Error('CONFIG.PUBLIC_PAGE_URL が未設定です。');
+  var entryUrl = liveApi_entryUrl_();
 
   var ss = liveApi_getSpreadsheet_();
   var sheet = ss.getSheetByName(CONFIG.SETTINGS_SHEET_NAME);
@@ -1099,21 +1131,43 @@ function liveApi_writePublicPageUrl() {
 
   var row = liveApi_findLabelRow_(sheet, CONFIG.PUBLIC_PAGE_LABEL);
   if (!row) row = Math.max(sheet.getLastRow() + 2, 7);
-  var qrRow = row + 1;
 
+  liveApi_writeUrlRows_(sheet, row, CONFIG.PUBLIC_PAGE_LABEL, CONFIG.PUBLIC_PAGE_QR_LABEL, pageUrl, '');
+  if (entryUrl) {
+    liveApi_writeUrlRows_(sheet, row + 2, CONFIG.ENTRY_URL_LABEL, CONFIG.ENTRY_URL_QR_LABEL, entryUrl,
+      '※入力画面は認証なし。記録係以外に共有しないでください');
+  }
+
+  SpreadsheetApp.flush();
+  liveApi_toast_((entryUrl ? '速報ページと得点入力画面' : '速報ページ') + 'のURLを「' +
+    CONFIG.SETTINGS_SHEET_NAME + '」の ' + row + ' 行目から出力しました。' +
+    (entryUrl ? '' : '（Web アプリ URL が不明なため入力URLは出力していません。CONFIG.WEBAPP_URL を設定してください）'));
+  return { page: pageUrl, entry: entryUrl };
+}
+
+/** 得点入力画面の URL（Web アプリ URL + ?mode=entry）。不明なら '' */
+function liveApi_entryUrl_() {
+  var base = String(CONFIG.WEBAPP_URL || '').trim();
+  if (!base) {
+    try { base = String(ScriptApp.getService().getUrl() || ''); } catch (e) { base = ''; }
+  }
+  if (!base) return '';
+  base = base.replace(/[?#].*$/, '');
+  return base + '?mode=entry';
+}
+
+/** label 行に URL（リンク）、その下の行に QR コードを書く。note は C 列の注意書き */
+function liveApi_writeUrlRows_(sheet, row, label, qrLabel, url, note) {
   var esc = function (s) { return String(s).replace(/"/g, '""'); };
   var qrSrc = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data=' + encodeURIComponent(url);
 
-  sheet.getRange(row, 1, 2, 1).setValues([[CONFIG.PUBLIC_PAGE_LABEL], [CONFIG.PUBLIC_PAGE_QR_LABEL]])
+  sheet.getRange(row, 1, 2, 1).setValues([[label], [qrLabel]])
     .setFontWeight('bold').setBackground('#e2e8f0').setVerticalAlignment('middle');
   sheet.getRange(row, 2).setFormula('=HYPERLINK("' + esc(url) + '","' + esc(url) + '")')
     .setVerticalAlignment('middle');
-  sheet.getRange(qrRow, 2).setFormula('=IMAGE("' + esc(qrSrc) + '",4,150,150)');
-  sheet.setRowHeight(qrRow, 160);
-
-  SpreadsheetApp.flush();
-  liveApi_toast_('速報ページのURLを「' + CONFIG.SETTINGS_SHEET_NAME + '」の ' + row + ' 行目に出力しました。');
-  return url;
+  sheet.getRange(row + 1, 2).setFormula('=IMAGE("' + esc(qrSrc) + '",4,150,150)');
+  sheet.setRowHeight(row + 1, 160);
+  if (note) sheet.getRange(row, 3).setValue(note).setFontColor('#b91c1c').setFontWeight('bold');
 }
 
 /** A 列から見出しが一致する行番号を探す（無ければ 0） */

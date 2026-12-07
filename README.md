@@ -94,9 +94,9 @@ live_sys/
 - 「速報集計」が別シート（採点入力シートなど）を参照する数式で作られている場合は、その入力シート名を `CONFIG.CACHE_CLEAR_EXTRA_SHEETS` に追加してください。（`IMPORTRANGE`・外部フォーム・API 経由の書き込みでは `onEdit` は発火しないため、最大 20 秒遅れで反映されます）
 - 手動でキャッシュを消したいときはエディタで `liveApi_clearCache` を実行。
 
-### 速報ページの URL を出力
+### 速報ページ・入力画面の URL を出力
 
-メニュー **速報システム → 速報ページのURLを出力**（またはエディタで `liveApi_writePublicPageUrl` を実行）で、「配信設定」シートに観客用速報ページの URL（リンク）と QR コードを書き出します（既にあればその行を更新、無ければ 7 行目以降の空き行に追加）。URL は `CONFIG.PUBLIC_PAGE_URL` で変更できます。QR コード画像は api.qrserver.com で生成しています。
+メニュー **速報システム → 速報ページ・入力画面のURLを出力**（またはエディタで `liveApi_writePublicPageUrl` を実行）で、「配信設定」シートに観客用速報ページと得点入力画面（`?mode=entry`）の URL（リンク）と QR コードを書き出します（既にあればその行を更新、無ければ 7 行目以降の空き行に追加）。URL は `CONFIG.PUBLIC_PAGE_URL` と `CONFIG.WEBAPP_URL` で変更できます（デプロイし直して Web アプリ URL が変わったら `WEBAPP_URL` も更新）。QR コード画像は api.qrserver.com で生成しています。
 
 ### 操作マニュアルシート
 
