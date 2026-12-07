@@ -24,6 +24,11 @@ const CONFIG = {
     TIMETABLE: 'B5'     // （任意）タイムテーブル専用欄。空欄なら表示しない
   },
 
+  // 観客用 速報ページ（GitHub Pages）の URL。メニュー「速報ページのURLを出力」で配信設定シートに書き出す
+  PUBLIC_PAGE_URL: 'https://ma2ryusk.github.io/live_sys/',
+  PUBLIC_PAGE_LABEL: '速報ページURL（観客用）',
+  PUBLIC_PAGE_QR_LABEL: '速報ページQRコード',
+
   // ---- 得点入力画面（?mode=entry）----
   ENTRY_PAGE_TITLE: '得点入力',
   ENTRY_LIMITS: {            // 入力値の許容範囲
@@ -684,6 +689,7 @@ function liveApi_onOpen() {
       .addItem('選手名簿シートを作成', 'liveApi_createRosterSheet')
       .addItem('名簿から速報集計を作成', 'liveApi_buildScoreFromRoster')
       .addSeparator()
+      .addItem('速報ページのURLを出力', 'liveApi_writePublicPageUrl')
       .addItem('マニュアルを作成／更新', 'liveApi_createManualSheet')
       .addItem('速報キャッシュをクリア', 'liveApi_clearCache')
       .addToUi();
@@ -716,7 +722,7 @@ function liveApi_createManualSheet() {
   var rows = [
     ['#', '1. このシステムについて'],
     ['概要', 'YouTube ライブ映像と得点速報を 1 画面にまとめた、スマホ向けの速報システムです。このスプレッドシートがデータの元になります。'],
-    ['観客用 速報ページ', 'GitHub Pages で公開している index.html。15 秒ごとに自動更新され、映像・試技中の選手・得点・ランキング・連絡事項を表示します。'],
+    ['観客用 速報ページ', CONFIG.PUBLIC_PAGE_URL + '（GitHub Pages で公開している index.html）。メニュー「速報システム → 速報ページのURLを出力」で配信設定シートに URL と QR コードを書き出せます。15 秒ごとに自動更新され、映像・試技中の選手・得点・ランキング・連絡事項を表示します。'],
     ['得点入力画面', 'GAS の Web アプリ URL の末尾に ?mode=entry を付けた URL。記録係がスマホで得点を入力すると、この「' + score + '」シートに書き込まれます。'],
     ['反映までの時間', '最大で約 35 秒（API キャッシュ ' + CONFIG.CACHE_SECONDS + ' 秒 ＋ ページの自動更新 15 秒）。シートを手で編集した場合や入力画面から保存した場合はキャッシュが即時クリアされます。'],
     ['', ''],
@@ -1075,4 +1081,48 @@ function liveApi_buildScoreFromRoster() {
 
 function liveApi_toast_(msg) {
   try { liveApi_getSpreadsheet_().toast(msg, '速報システム', 5); } catch (e) { console.log(msg); }
+}
+
+/* ============================================================
+ *  速報ページ URL の出力
+ *  「配信設定」シートに 観客用 速報ページの URL（リンク）と QR コードを書き出す。
+ *  既に出力済みならその行を更新し、無ければ使用中の行の 1 行下（最低でも 7 行目）に追加。
+ *  ※この行はプログラム（速報 API）からは読みません。
+ * ============================================================ */
+function liveApi_writePublicPageUrl() {
+  var url = String(CONFIG.PUBLIC_PAGE_URL || '').trim();
+  if (!url) throw new Error('CONFIG.PUBLIC_PAGE_URL が未設定です。');
+
+  var ss = liveApi_getSpreadsheet_();
+  var sheet = ss.getSheetByName(CONFIG.SETTINGS_SHEET_NAME);
+  if (!sheet) throw new Error('シート「' + CONFIG.SETTINGS_SHEET_NAME + '」がありません。');
+
+  var row = liveApi_findLabelRow_(sheet, CONFIG.PUBLIC_PAGE_LABEL);
+  if (!row) row = Math.max(sheet.getLastRow() + 2, 7);
+  var qrRow = row + 1;
+
+  var esc = function (s) { return String(s).replace(/"/g, '""'); };
+  var qrSrc = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data=' + encodeURIComponent(url);
+
+  sheet.getRange(row, 1, 2, 1).setValues([[CONFIG.PUBLIC_PAGE_LABEL], [CONFIG.PUBLIC_PAGE_QR_LABEL]])
+    .setFontWeight('bold').setBackground('#e2e8f0').setVerticalAlignment('middle');
+  sheet.getRange(row, 2).setFormula('=HYPERLINK("' + esc(url) + '","' + esc(url) + '")')
+    .setVerticalAlignment('middle');
+  sheet.getRange(qrRow, 2).setFormula('=IMAGE("' + esc(qrSrc) + '",4,150,150)');
+  sheet.setRowHeight(qrRow, 160);
+
+  SpreadsheetApp.flush();
+  liveApi_toast_('速報ページのURLを「' + CONFIG.SETTINGS_SHEET_NAME + '」の ' + row + ' 行目に出力しました。');
+  return url;
+}
+
+/** A 列から見出しが一致する行番号を探す（無ければ 0） */
+function liveApi_findLabelRow_(sheet, label) {
+  var last = sheet.getLastRow();
+  if (last < 1) return 0;
+  var vals = sheet.getRange(1, 1, last, 1).getDisplayValues();
+  for (var i = 0; i < vals.length; i++) {
+    if (String(vals[i][0]).trim() === label) return i + 1;
+  }
+  return 0;
 }
