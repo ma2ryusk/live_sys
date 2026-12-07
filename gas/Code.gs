@@ -663,3 +663,416 @@ function liveApi_entryNum_(v, label, range, required) {
   if (a > range[1]) throw new Error(label + ' は ' + range[1] + ' 以下で入力してください。');
   return liveApi_round3_(n);
 }
+
+/* ============================================================
+ *  マニュアルシート
+ *  エディタから liveApi_createManualSheet を実行するか、
+ *  スプレッドシートのメニュー「速報システム → マニュアルを作成／更新」から作成。
+ *  既にある場合は内容を作り直す（他のシートには触れない）。
+ * ============================================================ */
+
+const MANUAL_SHEET_NAME = 'マニュアル';
+
+/** スプレッドシートを開いたときにメニューを追加 */
+function onOpen() {
+  liveApi_onOpen();
+}
+
+function liveApi_onOpen() {
+  try {
+    SpreadsheetApp.getUi().createMenu('速報システム')
+      .addItem('選手名簿シートを作成', 'liveApi_createRosterSheet')
+      .addItem('名簿から速報集計を作成', 'liveApi_buildScoreFromRoster')
+      .addSeparator()
+      .addItem('マニュアルを作成／更新', 'liveApi_createManualSheet')
+      .addItem('速報キャッシュをクリア', 'liveApi_clearCache')
+      .addToUi();
+  } catch (err) {
+    console.warn('liveApi_onOpen: ' + err);
+  }
+}
+
+/** 「マニュアル」シートを作成（既存なら作り直し） */
+function liveApi_createManualSheet() {
+  var ss = liveApi_getSpreadsheet_();
+  var sheet = ss.getSheetByName(MANUAL_SHEET_NAME);
+  if (sheet) {
+    sheet.clear();
+    sheet.clearConditionalFormatRules();
+  } else {
+    sheet = ss.insertSheet(MANUAL_SHEET_NAME, 0);
+  }
+
+  var C = CONFIG.COLUMNS;
+  var col = function (n) { return liveApi_colLetter_(n) + '列'; };
+  var cell = CONFIG.SETTINGS_CELLS;
+  var set = CONFIG.SETTINGS_SHEET_NAME;
+  var score = CONFIG.SCORE_SHEET_NAME;
+  var sbv = CONFIG.ENTRY_SB_VALUE;
+  var L = CONFIG.ENTRY_LIMITS;
+  var currentUnit = { event: '種目ごと', group: '班ごと', event_group: '種目×班ごと' }[CONFIG.CURRENT_KEY] || '種目ごと';
+
+  // ['#', 見出し] = セクション / [項目, 説明] = 本文 / ['', ''] = 空行
+  var rows = [
+    ['#', '1. このシステムについて'],
+    ['概要', 'YouTube ライブ映像と得点速報を 1 画面にまとめた、スマホ向けの速報システムです。このスプレッドシートがデータの元になります。'],
+    ['観客用 速報ページ', 'GitHub Pages で公開している index.html。15 秒ごとに自動更新され、映像・試技中の選手・得点・ランキング・連絡事項を表示します。'],
+    ['得点入力画面', 'GAS の Web アプリ URL の末尾に ?mode=entry を付けた URL。記録係がスマホで得点を入力すると、この「' + score + '」シートに書き込まれます。'],
+    ['反映までの時間', '最大で約 35 秒（API キャッシュ ' + CONFIG.CACHE_SECONDS + ' 秒 ＋ ページの自動更新 15 秒）。シートを手で編集した場合や入力画面から保存した場合はキャッシュが即時クリアされます。'],
+    ['', ''],
+
+    ['#', '2. シート「' + set + '」（配信の設定）'],
+    [cell.TITLE + '：大会タイトル', '速報ページ上部に表示されます。空欄なら「' + CONFIG.DEFAULT_TITLE + '」。'],
+    [cell.VIDEO + '：YouTube URL / 動画ID', 'YouTube の共有 URL をそのまま貼り付け（youtu.be/…、youtube.com/live/…?feature=share、watch?v=…、11 桁の ID 単体いずれも可）。動画IDは自動で取り出されます。'],
+    [cell.STATUS + '：配信ステータス', 'LIVE（配信中）／ STANDBY（待機）／ ENDED（終了）。「配信中」「待機」「終了」と日本語でも可。不明な値は ' + CONFIG.DEFAULT_STATUS + ' 扱い。'],
+    [cell.ANNOUNCEMENT + '：連絡事項', '速報ページの「進行・連絡事項」に表示。セル内改行（Alt+Enter）もそのまま反映されます。'],
+    [cell.TIMETABLE + '：タイムテーブル（任意）', '1 行 1 項目。先頭が時刻（例：9:00 受付）なら表形式で表示されます。空欄なら表示しません。'],
+    ['', ''],
+
+    ['#', '3. シート「' + score + '」（選手・得点の一覧）'],
+    ['選手の登録（おすすめ）', 'メニュー「速報システム → 選手名簿シートを作成」で「' + ROSTER_SHEET_NAME + '」シートを作り、1 選手 1 行（班・班内の順・所属・氏名）で登録して出場種目にチェック。メニュー「名簿から速報集計を作成」でこのシートが「種目 → 班 → 班内の順」に並んで作られます。採点済みの得点は引き継がれるので、大会中に選手を追加・変更しても作り直せます。'],
+    ['行のルール', CONFIG.DATA_START_ROW - 1 + ' 行目は見出し、' + CONFIG.DATA_START_ROW + ' 行目以降がデータ。氏名が空欄の行は無視されます。行は必ず試技順に並べてください。'],
+    [col(C.GROUP) + '：班', '組（例：1班）。入力画面の「組」プルダウンになります。'],
+    [col(C.ORDER) + '：試技順', '数字または文字。'],
+    [col(C.TEAM) + '：所属', '学校名・クラブ名など。'],
+    [col(C.NAME) + '：氏名', '必須。空欄の行は読み飛ばされます。'],
+    [col(C.EVENT) + '：種目', 'ゆか・あん馬 など。入力画面の「種目」プルダウンになります。'],
+    [col(C.D) + '：Dスコア', '小数 1 桁表示。入力範囲 ' + L.D[0] + '〜' + L.D[1] + '。'],
+    [col(C.E) + '：Eスコア', '小数 2 桁表示。入力範囲 ' + L.E[0] + '〜' + L.E[1] + '。'],
+    [col(C.ND) + '：ND（減点）', '正の値で入力（マイナス付きで入力しても正の値として扱います）。入力範囲 0〜' + L.ND[1] + '。'],
+    [col(C.SB) + '：SB（加点）', '入力画面では「有り（+' + sbv + '）／無し」のボタンで切り替え。'],
+    [col(C.HB) + '：高校加点', '入力範囲 ' + L.HB[0] + '〜' + L.HB[1] + '。'],
+    [col(C.SCORE) + '：決定点', '決定点 ＝ D ＋ E − ND ＋ SB ＋ 高校加点（0 未満は 0）。小数 3 桁表示。数式でも値でも可。「棄権」「DNS」など文字を入れると棄権扱い。'],
+    ['', ''],
+
+    ['#', '4. 選手の状態（速報ページ・入力画面の表示）'],
+    ['採点完了', '決定点に数値が入っている。得点と D/E/ND/SB/高校加点の内訳を表示し、ランキング対象。'],
+    ['試技中', '決定点が未入力の選手のうち、' + currentUnit + 'にシートの上から最初の 1 名。オレンジ枠で強調。'],
+    ['待機', 'それ以外の未入力の選手。'],
+    ['棄権など', '決定点に文字（棄権・DNS 等）が入っている。グレー表示・ランキング対象外。'],
+    ['0 点の扱い', CONFIG.ZERO_SCORE_AS_EMPTY ? '決定点が 0 のときは「未入力」として扱います（数式で未入力時に 0 になる場合への対策）。' : '決定点の 0 は採点完了として扱います。'],
+    ['', ''],
+
+    ['#', '5. 得点入力画面の使い方（記録係）'],
+    ['① 画面を開く', 'Web アプリ URL の末尾に ?mode=entry を付けてスマホで開く（ログイン不要）。'],
+    ['② 選手を選ぶ', '「組」→「種目」→「選手」をプルダウンで選択。組・種目を選ぶと試技中の選手が自動で選ばれます。「◀ 前の選手／次の選手 ▶」でも移動可。選んだ組・種目は端末に記憶されます。'],
+    ['③ 得点を入力', 'D / E / ND / 高校加点 を入力し、SB はボタンで有り／無しを切り替え。決定点がその場で計算表示されます。D と E は必須。'],
+    ['④ 確定', '「確定して速報に反映」→ 確認 → OK。シートに書き込まれ、同じ組・種目の次の選手に自動で進みます。'],
+    ['修正・棄権・取消', '採点済みの選手を選ぶと得点の修正ができます。「棄権にする」で決定点が「棄権」に、「採点を取り消す」で D〜高校加点（と値の決定点）が消えます。'],
+    ['決定点が数式の場合', 'K 列の数式は残し、D〜高校加点だけを書き込みます。値のセルには計算結果を書き込みます。'],
+    ['複数台での入力', '一覧は 20 秒ごとに自動更新。種目ごとに分担して入力できます。最新状態は右上「更新」で即取得。'],
+    ['エラーが出たとき', '「シートの行が変更されています」→ 入力中に行の挿入・並べ替えがあったため。「更新」を押してやり直してください（別の選手に書き込まれることはありません）。'],
+    ['', ''],
+
+    ['#', '6. 当日の流れ'],
+    ['開場前', set + ' の ' + cell.STATUS + ' を STANDBY。観客に速報ページの URL（QR コード）を案内。'],
+    ['配信開始', 'YouTube で配信開始 → ' + cell.VIDEO + ' に URL を貼る → ' + cell.STATUS + ' を LIVE。'],
+    ['競技中', '記録係が入力画面から得点を確定（またはシートの決定点を直接入力）。新しい得点は速報ページ上部に「【速報】」バナーで表示。'],
+    ['連絡', cell.ANNOUNCEMENT + ' を書き換えると速報ページの連絡事項に反映。'],
+    ['終了', cell.STATUS + ' を ENDED（動画IDが残っていればアーカイブとして再生可能）。'],
+    ['', ''],
+
+    ['#', '7. 注意事項'],
+    ['入力画面の URL', '認証がないため、URL を知っている人は誰でも得点を書き込めます。入力係以外に共有しないでください（観客には速報ページだけを案内）。'],
+    ['個人情報', '速報ページと API は誰でも閲覧できるため、選手氏名・所属は公開情報になります。必要に応じて同意を得るかイニシャル表記に。'],
+    ['YouTube 限定公開', '「URL を知っている人なら誰でも見られる」設定です。YouTube 側で「埋め込みを許可」をオンにしてください。'],
+    ['シート名・列', 'シート名・セル位置・列の並びを変えるとプログラムが読めなくなります。変更する場合は Code.gs 冒頭の CONFIG も合わせて修正してください。'],
+    ['', ''],
+
+    ['#', '8. 困ったとき'],
+    ['速報ページが「再接続中…」のまま', 'Web アプリのアクセス権が「全員」か、API URL をブラウザで開いて {"ok":true,...} が表示されるかを確認。'],
+    ['得点がなかなか反映されない', 'メニュー「速報システム → 速報キャッシュをクリア」を実行。別シートを参照する数式の場合は CONFIG.CACHE_CLEAR_EXTRA_SHEETS にそのシート名を追加。'],
+    ['映像が再生できない', 'YouTube で「埋め込みを許可」がオンか、' + cell.VIDEO + ' の URL が正しいかを確認。'],
+    ['「試技中」の選手がずれる', '行が試技順に並んでいるか、前の選手の決定点が入っているかを確認。'],
+    ['コードを直したのに反映されない', 'Apps Script の「デプロイ → デプロイを管理 → 編集 → 新バージョン」で再デプロイ（URL は変わりません）。'],
+    ['', ''],
+    ['', 'このシートはメニュー「速報システム → マニュアルを作成／更新」でいつでも作り直せます。（作成日時：' + Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy/MM/dd HH:mm') + '）']
+  ];
+
+  // タイトル行
+  sheet.getRange('A1:B1').merge()
+    .setValue('練習大会 ライブ速報システム 操作マニュアル')
+    .setFontSize(16).setFontWeight('bold').setFontColor('#ffffff').setBackground('#0f2342')
+    .setVerticalAlignment('middle');
+  sheet.setRowHeight(1, 40);
+
+  var start = 3;
+  var values = rows.map(function (r) { return r[0] === '#' ? [r[1], ''] : r; });
+  var body = sheet.getRange(start, 1, values.length, 2);
+  body.setValues(values).setWrap(true).setVerticalAlignment('top').setFontSize(10);
+
+  rows.forEach(function (r, i) {
+    var rowNo = start + i;
+    if (r[0] === '#') {
+      sheet.getRange(rowNo, 1, 1, 2).merge()
+        .setFontSize(12).setFontWeight('bold').setFontColor('#0f2342').setBackground('#dbe4f0');
+      sheet.setRowHeight(rowNo, 28);
+    } else if (r[0]) {
+      sheet.getRange(rowNo, 1).setFontWeight('bold').setBackground('#f1f5f9');
+      sheet.getRange(rowNo, 1, 1, 2).setBorder(null, null, true, null, null, null, '#d0d7e2', SpreadsheetApp.BorderStyle.SOLID);
+    } else if (r[1]) {
+      sheet.getRange(rowNo, 2).setFontColor('#64748b').setFontStyle('italic');
+    }
+  });
+
+  sheet.setColumnWidth(1, 220);
+  sheet.setColumnWidth(2, 640);
+  sheet.setFrozenRows(1);
+  sheet.setHiddenGridlines(true);
+  // 余分な列を削除して見やすく
+  if (sheet.getMaxColumns() > 2) sheet.deleteColumns(3, sheet.getMaxColumns() - 2);
+
+  ss.setActiveSheet(sheet);
+  return 'マニュアルを作成しました: ' + rows.length + ' 行';
+}
+
+/* ============================================================
+ *  選手名簿 → 速報集計
+ *  「選手名簿」シートに 1 選手 1 行で登録し、出場種目にチェック。
+ *  メニュー「速報システム → 名簿から速報集計を作成」で
+ *  速報集計を「種目 → 班 → 班内の順」に並べて作り直す。
+ *  採点済みの得点（D〜高校加点・決定点）は 氏名×種目 で引き継ぐ。
+ * ============================================================ */
+
+const ROSTER_SHEET_NAME = '選手名簿';
+const ROSTER_DEFAULT_EVENTS = ['ゆか', 'あん馬', 'つり輪', '跳馬', '平行棒', '鉄棒'];
+const ROSTER_FIXED_COLS = 4; // A:班 B:班内の順 C:所属 D:氏名、E列以降が種目
+const ROSTER_ROWS = 150;     // チェックボックスを用意する行数
+
+/** 「選手名簿」シートを作成。速報集計に選手がいれば名簿に取り込む。既にあれば開くだけ。 */
+function liveApi_createRosterSheet() {
+  var ss = liveApi_getSpreadsheet_();
+  var sheet = ss.getSheetByName(ROSTER_SHEET_NAME);
+  if (sheet) {
+    ss.setActiveSheet(sheet);
+    liveApi_toast_('「' + ROSTER_SHEET_NAME + '」は既にあります。');
+    return 'exists';
+  }
+
+  // 既存の速報集計から選手と種目を取り込む
+  var C = CONFIG.COLUMNS;
+  var score = ss.getSheetByName(CONFIG.SCORE_SHEET_NAME);
+  var events = [], athletes = [], byKey = {};
+  if (score && score.getLastRow() >= CONFIG.DATA_START_ROW) {
+    var v = score.getRange(CONFIG.DATA_START_ROW, 1, score.getLastRow() - CONFIG.DATA_START_ROW + 1, C.SCORE).getDisplayValues();
+    v.forEach(function (r) {
+      var name = String(r[C.NAME - 1]).trim();
+      if (!name) return;
+      var ev = String(r[C.EVENT - 1]).trim();
+      var group = String(r[C.GROUP - 1]).trim();
+      if (ev && events.indexOf(ev) === -1) events.push(ev);
+      var k = group + '\u0001' + name;
+      if (!byKey[k]) {
+        byKey[k] = { group: group, team: String(r[C.TEAM - 1]).trim(), name: name, events: {} };
+        athletes.push(byKey[k]);
+      }
+      if (ev) byKey[k].events[ev] = true;
+    });
+  }
+  if (!events.length) events = ROSTER_DEFAULT_EVENTS.slice();
+
+  sheet = ss.insertSheet(ROSTER_SHEET_NAME, 0);
+  var width = ROSTER_FIXED_COLS + events.length;
+  var head = ['班', '班内の順', '所属', '氏名'].concat(events);
+  sheet.getRange(1, 1, 1, width).setValues([head])
+    .setFontWeight('bold').setBackground('#0f2342').setFontColor('#ffffff').setHorizontalAlignment('center');
+  sheet.getRange(1, ROSTER_FIXED_COLS + 1, 1, events.length).setBackground('#c2410c');
+  sheet.getRange(1, 1).setNote('1 選手 1 行で登録し、出場する種目にチェックを入れます。\n' +
+    '種目名は見出し（E1 以降）を書き換えて変更できます。列を右に足せば種目を追加できます。\n' +
+    '登録が終わったらメニュー「速報システム → 名簿から速報集計を作成」。');
+
+  // 班ごとの順番を振って書き込み
+  if (athletes.length) {
+    var seq = {};
+    var rows = athletes.map(function (a) {
+      seq[a.group] = (seq[a.group] || 0) + 1;
+      return [a.group, seq[a.group], a.team, a.name].concat(events.map(function (ev) { return !!a.events[ev]; }));
+    });
+    sheet.getRange(2, 1, rows.length, width).setValues(rows);
+  }
+
+  var n = Math.max(ROSTER_ROWS, athletes.length + 50);
+  if (sheet.getMaxRows() < n + 1) sheet.insertRowsAfter(sheet.getMaxRows(), n + 1 - sheet.getMaxRows());
+  sheet.getRange(2, ROSTER_FIXED_COLS + 1, n, events.length).insertCheckboxes();
+  sheet.getRange(2, 2, n, 1).setHorizontalAlignment('center');
+  sheet.setFrozenRows(1);
+  sheet.setFrozenColumns(ROSTER_FIXED_COLS);
+  sheet.setColumnWidth(1, 70);
+  sheet.setColumnWidth(2, 70);
+  sheet.setColumnWidth(3, 130);
+  sheet.setColumnWidth(4, 140);
+  for (var i = 0; i < events.length; i++) sheet.setColumnWidth(ROSTER_FIXED_COLS + 1 + i, 70);
+  // 交互の背景色で見やすく
+  sheet.getRange(1, 1, n + 1, width).applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, true, false);
+
+  ss.setActiveSheet(sheet);
+  liveApi_toast_('「' + ROSTER_SHEET_NAME + '」を作成しました' + (athletes.length ? '（' + athletes.length + ' 名を取り込み）' : '') + '。');
+  return 'created: ' + athletes.length;
+}
+
+/** 名簿の内容を読み取る */
+function liveApi_readRoster_(sheet) {
+  var lastCol = sheet.getLastColumn();
+  var lastRow = sheet.getLastRow();
+  if (lastCol <= ROSTER_FIXED_COLS) throw new Error('「' + ROSTER_SHEET_NAME + '」の E 列以降に種目名がありません。');
+  var head = sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0];
+  var events = [];
+  for (var c = ROSTER_FIXED_COLS; c < lastCol; c++) {
+    var ev = String(head[c]).trim();
+    if (ev) events.push({ name: ev, idx: c });
+  }
+  if (!events.length) throw new Error('「' + ROSTER_SHEET_NAME + '」の E 列以降に種目名がありません。');
+
+  var athletes = [], seen = {}, dup = [];
+  if (lastRow >= 2) {
+    var vals = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+    vals.forEach(function (r, i) {
+      var name = String(r[3]).trim();
+      if (!name) return;
+      if (seen[name]) dup.push(name);
+      seen[name] = true;
+      var on = events.filter(function (ev) {
+        var x = r[ev.idx];
+        if (x === true) return true;
+        if (x === false || x === null || x === '') return false;
+        var s = String(x).trim().toLowerCase();
+        return s !== '' && ['false', '0', '×', 'x', '-', '－', 'no'].indexOf(s) === -1;
+      }).map(function (ev) { return ev.name; });
+      var ord = r[1];
+      athletes.push({
+        group: String(r[0]).trim(),
+        order: (ord === '' || ord === null || isNaN(Number(ord))) ? Infinity : Number(ord),
+        line: i,
+        team: String(r[2]).trim(),
+        name: name,
+        events: on
+      });
+    });
+  }
+  if (dup.length) {
+    throw new Error('「' + ROSTER_SHEET_NAME + '」に同じ氏名が複数あります：' + dup.join('、') +
+      '\n同姓同名の場合は「山田 太郎(2年)」のように区別できる名前にしてください。');
+  }
+  return { events: events.map(function (e) { return e.name; }), athletes: athletes };
+}
+
+/** 名簿から速報集計を作り直す（採点済みの得点は引き継ぐ） */
+function liveApi_buildScoreFromRoster() {
+  var ss = liveApi_getSpreadsheet_();
+  var ui = null;
+  try { ui = SpreadsheetApp.getUi(); } catch (e) { /* エディタ実行時 */ }
+  var say = function (msg) { if (ui) ui.alert(msg); else console.log(msg); };
+
+  var roster = ss.getSheetByName(ROSTER_SHEET_NAME);
+  if (!roster) {
+    say('「' + ROSTER_SHEET_NAME + '」シートがありません。メニュー「速報システム → 選手名簿シートを作成」から作成してください。');
+    return 'no roster';
+  }
+
+  var data;
+  try { data = liveApi_readRoster_(roster); } catch (err) { say(err.message); return 'error'; }
+
+  // 班の並び順：名簿に最初に出てきた順
+  var groupOrder = {};
+  data.athletes.forEach(function (a) { if (!(a.group in groupOrder)) groupOrder[a.group] = Object.keys(groupOrder).length; });
+  var sorted = data.athletes.slice().sort(function (a, b) {
+    return (groupOrder[a.group] - groupOrder[b.group]) || (a.order - b.order) || (a.line - b.line);
+  });
+
+  // 種目 → 班 → 班内の順 で並べる
+  var list = [];
+  data.events.forEach(function (ev) {
+    var n = 0;
+    sorted.forEach(function (a) {
+      if (a.events.indexOf(ev) !== -1) list.push({ a: a, event: ev, order: ++n });
+    });
+  });
+  if (!list.length) { say('出場種目にチェックが入っている選手がいません。'); return 'empty'; }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var C = CONFIG.COLUMNS;
+    var start = CONFIG.DATA_START_ROW;
+    var score = ss.getSheetByName(CONFIG.SCORE_SHEET_NAME);
+    if (!score) {
+      liveApi_setupSheets();
+      score = ss.getSheetByName(CONFIG.SCORE_SHEET_NAME);
+      if (score.getLastRow() >= start) score.getRange(start, 1, score.getLastRow() - start + 1, C.SCORE).clearContent();
+    }
+
+    // 既存の得点を 氏名×種目 で控える
+    var keep = {}, keepCount = 0;
+    var last = score.getLastRow();
+    if (last >= start) {
+      var rng = score.getRange(start, 1, last - start + 1, C.SCORE);
+      var vals = rng.getValues(), forms = rng.getFormulas();
+      vals.forEach(function (r, i) {
+        var name = String(r[C.NAME - 1]).trim();
+        if (!name) return;
+        var subs = [C.D, C.E, C.ND, C.SB, C.HB].map(function (col) { return r[col - 1]; });
+        var scoreFormula = !!forms[i][C.SCORE - 1];
+        var scoreVal = scoreFormula ? '' : r[C.SCORE - 1];
+        var has = subs.some(function (x) { return x !== '' && x !== null; }) || (scoreVal !== '' && scoreVal !== null);
+        if (!has) return;
+        keep[name + '\u0001' + String(r[C.EVENT - 1]).trim()] = { subs: subs, formula: scoreFormula, score: scoreVal, used: false };
+        keepCount++;
+      });
+    }
+
+    var out = list.map(function (x, i) {
+      var row = start + i;
+      var r = [];
+      for (var c = 0; c < C.SCORE; c++) r.push('');
+      r[C.GROUP - 1] = x.a.group;
+      r[C.ORDER - 1] = x.order;
+      r[C.TEAM - 1] = x.a.team;
+      r[C.NAME - 1] = x.a.name;
+      r[C.EVENT - 1] = x.event;
+      var k = keep[x.a.name + '\u0001' + x.event];
+      if (k) {
+        k.used = true;
+        [C.D, C.E, C.ND, C.SB, C.HB].forEach(function (col, j) { r[col - 1] = k.subs[j]; });
+        r[C.SCORE - 1] = k.formula ? liveApi_scoreFormula_(row) : k.score;
+      } else {
+        r[C.SCORE - 1] = liveApi_scoreFormula_(row);
+      }
+      return r;
+    });
+
+    var lost = Object.keys(keep).filter(function (k) { return !keep[k].used; })
+      .map(function (k) { return k.replace('\u0001', '・'); });
+
+    if (ui) {
+      var msg = '「' + CONFIG.SCORE_SHEET_NAME + '」を名簿から作り直します。\n\n' +
+        '・' + data.athletes.length + ' 名 / ' + out.length + ' 試技（' + data.events.join('・') + '）\n' +
+        '・採点済みの得点 ' + (keepCount - lost.length) + ' 件は引き継ぎます。';
+      if (lost.length) {
+        msg += '\n\n⚠ 次の ' + lost.length + ' 件は名簿に無いため得点が消えます：\n' + lost.slice(0, 15).join('\n') +
+          (lost.length > 15 ? '\n…ほか ' + (lost.length - 15) + ' 件' : '');
+      }
+      msg += '\n\n実行しますか？';
+      if (ui.alert('名簿から速報集計を作成', msg, ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return 'cancelled';
+    } else if (lost.length) {
+      throw new Error('名簿に無い採点済みの行があります（' + lost.join('、') + '）。メニューから実行してください。');
+    }
+
+    // 書き込み（データ部分をクリアしてから一括）
+    var maxRows = score.getMaxRows();
+    if (maxRows >= start) score.getRange(start, 1, maxRows - start + 1, C.SCORE).clearContent();
+    if (maxRows < start + out.length - 1) score.insertRowsAfter(maxRows, start + out.length - 1 - maxRows);
+    score.getRange(start, 1, out.length, C.SCORE).setValues(out);
+    liveApi_applyScoreFormats_(score);
+    SpreadsheetApp.flush();
+    CacheService.getScriptCache().remove(CONFIG.CACHE_KEY);
+  } finally {
+    lock.releaseLock();
+  }
+
+  liveApi_toast_('速報集計を作成しました（' + list.length + ' 試技）。');
+  return 'built: ' + list.length;
+}
+
+function liveApi_toast_(msg) {
+  try { liveApi_getSpreadsheet_().toast(msg, '速報システム', 5); } catch (e) { console.log(msg); }
+}
