@@ -245,6 +245,63 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0
   padding:14px 12px;padding-bottom:max(14px,env(safe-area-inset-bottom));
 }
 
+/* ---------- Side panel（横画面のみ表示） ---------- */
+.left{display:contents}
+.side{display:none}
+.side-h{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  color:var(--primary);font-weight:900;font-size:15px;margin:2px 2px 0;
+}
+.side-h small{color:var(--muted);font-weight:700;font-size:12px}
+
+/* ==========================================================
+ *  タブレット・PC の横画面：2カラム（左＝映像・試技中、右＝一覧）
+ * ========================================================== */
+@media (min-width:900px) and (orientation:landscape){
+  .app{
+    max-width:1680px;height:100vh;height:100dvh;min-height:0;overflow:hidden;
+    display:grid;
+    grid-template-columns:minmax(0,1.45fr) minmax(380px,1fr);
+    grid-template-rows:auto auto auto minmax(0,1fr) auto;
+    grid-template-areas:
+      "hdr hdr"
+      "left tabs"
+      "left filters"
+      "left main"
+      "left ftr";
+  }
+  .hdr{grid-area:hdr;padding:10px 18px}
+  .hdr-title{font-size:19px;-webkit-line-clamp:1}
+  .left{
+    grid-area:left;display:flex;flex-direction:column;min-height:0;
+    overflow-y:auto;background:var(--bg);border-right:1px solid var(--line);
+    scrollbar-width:thin;
+  }
+  .player-sticky{position:static;flex-shrink:0}
+  /* 映像が画面の高さからはみ出さないよう幅を制限 */
+  .player-box{max-width:calc((100dvh - 190px) * 16 / 9);margin:0 auto}
+  .tabs{grid-area:tabs}
+  .tab{font-size:14px;padding:13px 6px 11px}
+  .filters{grid-area:filters}
+  main#content{
+    grid-area:main;overflow-y:auto;overscroll-behavior:contain;
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));
+    align-content:start;gap:10px;padding:12px 14px 16px;scrollbar-width:thin;
+  }
+  main#content > :not(.card){grid-column:1/-1}
+  .ftr{grid-area:ftr;padding:8px 12px;background:#fff;border-top:1px solid var(--line)}
+
+  .side{display:flex;flex-direction:column;gap:10px;padding:12px 14px 16px}
+  .side:empty{display:none}
+  .side .card{border-left-width:7px}
+  .side .name{font-size:19px}
+}
+@media (min-width:1400px) and (orientation:landscape){
+  body{font-size:16px}
+  .name{font-size:18px}
+  .score{font-size:32px}
+}
+
 @media (prefers-reduced-motion:reduce){
   .badge-live,.pill-current,.card.flash,.rk.flash,.tick.new,.refresh.spin svg{animation:none}
 }
@@ -269,15 +326,18 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0
     </div>
   </header>
 
-  <section id="playerSticky" class="player-sticky">
-    <div class="player-box">
-      <div class="player-ratio">
-        <div id="playerSlot"></div>
+  <div class="left">
+    <section id="playerSticky" class="player-sticky">
+      <div class="player-box">
+        <div class="player-ratio">
+          <div id="playerSlot"></div>
+        </div>
       </div>
-    </div>
-    <button id="toggleBtn" class="toggle" type="button" aria-expanded="true"></button>
-    <div id="ticker" class="ticker" aria-live="polite"></div>
-  </section>
+      <button id="toggleBtn" class="toggle" type="button" aria-expanded="true"></button>
+      <div id="ticker" class="ticker" aria-live="polite"></div>
+    </section>
+    <aside id="side" class="side" aria-label="試技中の選手と連絡事項"></aside>
+  </div>
 
   <nav class="tabs" role="tablist">
     <button class="tab active" type="button" role="tab" data-tab="order" aria-selected="true">試技順・速報</button>
@@ -339,6 +399,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0
     eventChips: $('eventChips'),
     groupChips: $('groupChips'),
     content: $('content'),
+    side: $('side'),
     tabs: Array.from(document.querySelectorAll('.tab'))
   };
 
@@ -354,7 +415,7 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0
     ticker: [],
     flashKeys: new Set(),
     embedId: null, // null: 何も無い / '': プレースホルダー / 'xxxx': 埋め込み中の動画ID
-    lastHtml: { content: '', events: '', groups: '' }
+    lastHtml: { content: '', events: '', groups: '', side: '' }
   };
 
   let inflight = null;
@@ -741,6 +802,31 @@ main{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0
     if (state.lastHtml.content !== html) {
       els.content.innerHTML = html;
       state.lastHtml.content = html;
+    }
+    renderSide();
+  }
+
+  // 横画面（タブレット・PC）の左カラム：種目ごとの試技中の選手＋連絡事項
+  function renderSide() {
+    const d = state.data;
+    let html = '';
+    if (d) {
+      const cur = [];
+      for (const [, arr] of groupByEvent(d.athletes)) {
+        const c = arr.find((a) => a.status === 'current');
+        if (c) cur.push(c);
+      }
+      if (cur.length) {
+        html += `<div class="side-h"><span>試技中</span><small>${cur.length} 種目</small></div>`;
+        html += cur.map(cardHtml).join('');
+      }
+      if (d.announcement) {
+        html += `<section class="info-card"><h2>連絡事項</h2><div class="pre">${esc(d.announcement)}</div></section>`;
+      }
+    }
+    if (state.lastHtml.side !== html) {
+      els.side.innerHTML = html;
+      state.lastHtml.side = html;
     }
   }
 
