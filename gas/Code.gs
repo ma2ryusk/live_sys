@@ -339,11 +339,28 @@ function liveApi_readSettings_(ss) {
 
   return {
     title: title || CONFIG.DEFAULT_TITLE,
-    videoId: liveApi_extractVideoId(videoRaw),
+    videoId: liveApi_extractVideoId(videoRaw) || liveApi_videoIdFromLink_(sheet, c.VIDEO),
     status: liveApi_normalizeStatus_(statusRaw),
     announcement: announcement,
     timetable: timetable
   };
+}
+
+/** URL を貼ると動画タイトルの表示に変わることがあるため、セルのリンク先からも動画IDを探す */
+function liveApi_videoIdFromLink_(sheet, a1) {
+  if (!sheet || !a1) return '';
+  try {
+    var rich = sheet.getRange(a1).getRichTextValue();
+    if (!rich) return '';
+    var urls = [rich.getLinkUrl()].concat(rich.getRuns().map(function (run) { return run.getLinkUrl(); }));
+    for (var i = 0; i < urls.length; i++) {
+      var id = liveApi_extractVideoId(urls[i]);
+      if (id) return id;
+    }
+  } catch (err) {
+    console.warn('liveApi_videoIdFromLink_: ' + err);
+  }
+  return '';
 }
 
 function liveApi_normalizeStatus_(raw) {
@@ -446,6 +463,11 @@ function liveApi_readAthletes_(ss) {
     if (!name) continue; // 氏名が空欄の行はスキップ
 
     var sc = liveApi_parseScore_(v[C.SCORE - 1], dv[C.SCORE - 1]);
+    // D と E が両方入っていて 0 点なら、未入力ではなく本当の 0 点
+    if (sc.status === 'pending' && liveApi_toNumber_(v[C.SCORE - 1]) === 0 &&
+        liveApi_toNumber_(v[C.D - 1]) !== null && liveApi_toNumber_(v[C.E - 1]) !== null) {
+      sc = { status: 'done', score: 0, note: '' };
+    }
 
     list.push({
       row: startRow + i,
@@ -495,7 +517,7 @@ function liveApi_entryLoad() {
 
 /**
  * 得点の保存・棄権・取消
- * req = { row, name, action: 'score'|'skip'|'clear', d, e, nd, sb, hb, note }
+ * req = { row, name, event, action: 'score'|'skip'|'clear', d, e, nd, sb, hb, note }
  */
 function liveApi_entrySave(req) {
   if (!req || typeof req !== 'object') throw new Error('不正なリクエストです。');
@@ -517,6 +539,11 @@ function liveApi_entrySave(req) {
     if (nameNow !== String(req.name || '').trim()) {
       throw new Error('シートの行が変更されています。一覧を更新してからやり直してください。');
     }
+    // 同じ選手が複数の種目に出るため、種目も照合する
+    var eventNow = String(sheet.getRange(row, C.EVENT).getDisplayValue() || '').trim();
+    if (req.event !== undefined && req.event !== null && eventNow !== String(req.event).trim()) {
+      throw new Error('シートの行が変更されています（種目が違います）。一覧を更新してからやり直してください。');
+    }
 
     var scoreCell = sheet.getRange(row, C.SCORE);
     var hasFormula = !!scoreCell.getFormula();
@@ -537,15 +564,15 @@ function liveApi_entrySave(req) {
       sheet.getRange(row, C.ND).setValue(nd);
       sheet.getRange(row, C.SB).setValue(sb);
       sheet.getRange(row, C.HB).setValue(hb);
-      // 決定点が数式なら数式に任せ、値セルなら計算値を書き込む
-      if (!hasFormula) scoreCell.setValue(total);
+      // 数式が無い行（棄権にした後など）は数式を入れ直し、後からシートで直しても再計算されるようにする
+      if (!hasFormula) scoreCell.setFormula(liveApi_scoreFormula_(row));
       result = total;
     } else if (action === 'skip') {
       liveApi_clearSubs_(sheet, row);
       scoreCell.setValue(String(req.note || '棄権').slice(0, 20));
     } else if (action === 'clear') {
       liveApi_clearSubs_(sheet, row);
-      if (!hasFormula) scoreCell.clearContent();
+      if (!hasFormula) scoreCell.setFormula(liveApi_scoreFormula_(row));
     } else {
       throw new Error('不明な操作です: ' + action);
     }
@@ -601,8 +628,8 @@ function liveApi_colLetter_(n) {
 function liveApi_scoreFormula_(row) {
   var C = CONFIG.COLUMNS;
   var c = function (col) { return liveApi_colLetter_(col) + row; };
-  return '=IF(OR(' + c(C.D) + '="",' + c(C.E) + '=""),"",' +
-    c(C.D) + '+' + c(C.E) + '-' + c(C.ND) + '+' + c(C.SB) + '+' + c(C.HB) + ')';
+  return '=IF(OR(' + c(C.D) + '="",' + c(C.E) + '=""),"",MAX(0,' +
+    c(C.D) + '+' + c(C.E) + '-' + c(C.ND) + '+' + c(C.SB) + '+' + c(C.HB) + '))';
 }
 
 /** 表示形式：D は小数1桁、E は小数2桁、決定点は小数3桁 */
@@ -763,7 +790,7 @@ function liveApi_createManualSheet() {
     ['試技中', '決定点が未入力の選手のうち、' + currentUnit + 'にシートの上から最初の 1 名。オレンジ枠で強調。'],
     ['待機', 'それ以外の未入力の選手。'],
     ['棄権など', '決定点に文字（棄権・DNS 等）が入っている。グレー表示・ランキング対象外。'],
-    ['0 点の扱い', CONFIG.ZERO_SCORE_AS_EMPTY ? '決定点が 0 のときは「未入力」として扱います（数式で未入力時に 0 になる場合への対策）。' : '決定点の 0 は採点完了として扱います。'],
+    ['0 点の扱い', CONFIG.ZERO_SCORE_AS_EMPTY ? 'D と E が両方入っていれば 0 点として採点完了。どちらかが空欄で決定点が 0 のときは「未入力」として扱います。' : '決定点の 0 は採点完了として扱います。'],
     ['', ''],
 
     ['#', '5. 得点入力画面の使い方（記録係）'],
@@ -772,7 +799,7 @@ function liveApi_createManualSheet() {
     ['③ 得点を入力', 'D / E / ND / 高校加点 を入力し、SB はボタンで有り／無しを切り替え。決定点がその場で計算表示されます。D と E は必須。'],
     ['④ 確定', '「確定して速報に反映」→ 確認 → OK。シートに書き込まれ、同じ組・種目の次の選手に自動で進みます。'],
     ['修正・棄権・取消', '採点済みの選手を選ぶと得点の修正ができます。「棄権にする」で決定点が「棄権」に、「採点を取り消す」で D〜高校加点（と値の決定点）が消えます。'],
-    ['決定点が数式の場合', 'K 列の数式は残し、D〜高校加点だけを書き込みます。値のセルには計算結果を書き込みます。'],
+    ['決定点が数式の場合', 'K 列の数式は残し、D〜高校加点だけを書き込みます。数式が無い行（棄権を取り消したときなど）には数式を入れ直します。'],
     ['複数台での入力', '一覧は 20 秒ごとに自動更新。種目ごとに分担して入力できます。最新状態は右上「更新」で即取得。'],
     ['エラーが出たとき', '「シートの行が変更されています」→ 入力中に行の挿入・並べ替えがあったため。「更新」を押してやり直してください（別の選手に書き込まれることはありません）。'],
     ['', ''],
