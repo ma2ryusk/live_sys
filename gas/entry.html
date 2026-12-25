@@ -192,7 +192,7 @@ main{flex:1;padding:14px 12px 12px;display:flex;flex-direction:column;gap:14px;m
           </div>
           <div class="acts">
             <button id="saveBtn" class="btn btn-main" type="submit">確定して速報に反映</button>
-            <button id="skipBtn" class="btn" type="button">棄権にする</button>
+            <button id="skipBtn" class="btn" type="button">DNS（種目棄権）</button>
             <button id="clearBtn" class="btn btn-danger" type="button">採点を取り消す</button>
           </div>
         </form>
@@ -463,6 +463,7 @@ main{flex:1;padding:14px 12px 12px;display:flex;flex-direction:column;gap:14px;m
     $('selMeta').innerHTML = [a.event, a.order != null && a.order !== '' ? a.order + '番' : '', a.team, a.group]
       .filter(Boolean).map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('');
     $('selName').textContent = a.name;
+    $('clearBtn').textContent = a.status === 'skip' ? 'DNSを取り消す' : '採点を取り消す';
     var st = $('selState');
     st.className = 'sel-state ss-' + a.status;
     st.textContent = stateText(a);
@@ -553,7 +554,7 @@ main{flex:1;padding:14px 12px 12px;display:flex;flex-direction:column;gap:14px;m
     return call('liveApi_entrySave', req).then(function (data) {
       state.dirty = false;
       var msg = action === 'score' ? a.name + '：' + fmt3(computeTotal(extra)) + ' を反映しました'
-        : action === 'skip' ? a.name + ' を棄権にしました' : a.name + ' の採点を取り消しました';
+        : action === 'skip' ? a.name + '（' + a.event + '）を DNS にしました' : a.name + (a.status === 'skip' ? ' の DNS' : ' の採点') + 'を取り消しました';
       if (action === 'clear') {
         applyData(data, false);
         fillForm(selected());
@@ -666,15 +667,16 @@ main{flex:1;padding:14px 12px 12px;display:flex;flex-direction:column;gap:14px;m
   $('skipBtn').addEventListener('click', function () {
     var a = selected();
     if (!a || state.busy) return;
-    ask(a.name + '（' + a.event + '）を「棄権」にしますか？\n入力済みの得点は消去されます。', '棄権にする').then(function (yes) {
-      if (yes) submit('skip', { note: '棄権' });
+    ask(a.name + '（' + a.event + '）を DNS（種目棄権）にしますか？' +
+      (a.status === 'done' || state.dirty ? '\n入力済みの得点は消去されます。' : '\nこの種目だけが対象です。ほかの種目には影響しません。'), 'DNSにする').then(function (yes) {
+      if (yes) submit('skip', { note: 'DNS' });
     });
   });
 
   $('clearBtn').addEventListener('click', function () {
     var a = selected();
     if (!a || state.busy) return;
-    ask(a.name + '（' + a.event + '）の採点を取り消して未採点に戻しますか？', '取り消す').then(function (yes) {
+    ask(a.name + '（' + a.event + '）の' + (a.status === 'skip' ? 'DNS' : '採点') + 'を取り消して未採点に戻しますか？', '取り消す').then(function (yes) {
       if (yes) submit('clear');
     });
   });

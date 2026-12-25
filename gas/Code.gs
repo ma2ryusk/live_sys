@@ -564,12 +564,12 @@ function liveApi_entrySave(req) {
       sheet.getRange(row, C.ND).setValue(nd);
       sheet.getRange(row, C.SB).setValue(sb);
       sheet.getRange(row, C.HB).setValue(hb);
-      // 数式が無い行（棄権にした後など）は数式を入れ直し、後からシートで直しても再計算されるようにする
+      // 数式が無い行（DNS にした後など）は数式を入れ直し、後からシートで直しても再計算されるようにする
       if (!hasFormula) scoreCell.setFormula(liveApi_scoreFormula_(row));
       result = total;
     } else if (action === 'skip') {
       liveApi_clearSubs_(sheet, row);
-      scoreCell.setValue(String(req.note || '棄権').slice(0, 20));
+      scoreCell.setValue(String(req.note || 'DNS').slice(0, 20));
     } else if (action === 'clear') {
       liveApi_clearSubs_(sheet, row);
       if (!hasFormula) scoreCell.setFormula(liveApi_scoreFormula_(row));
@@ -770,7 +770,7 @@ function liveApi_createManualSheet() {
     ['', ''],
 
     ['#', '3. シート「' + score + '」（選手・得点の一覧）'],
-    ['選手の登録（おすすめ）', 'メニュー「速報システム → 選手名簿シートを作成」で「' + ROSTER_SHEET_NAME + '」シートを作り、1 選手 1 行（班・班内の順・所属・氏名）で登録して出場種目にチェック。メニュー「名簿から速報集計を作成」でこのシートが「種目 → 班 → 班内の順」に並んで作られます。採点済みの得点は引き継がれるので、大会中に選手を追加・変更しても作り直せます。'],
+    ['選手の登録（おすすめ）', 'メニュー「速報システム → 選手名簿シートを作成」で「' + ROSTER_SHEET_NAME + '」シートを作り、1 選手 1 行（班・班内の順・所属・氏名・性別）で登録します。種目を選ぶ必要はなく、男子は ' + ROSTER_EVENTS['男子'].length + ' 種目、女子は ' + ROSTER_EVENTS['女子'].length + ' 種目すべてに出場する前提で作られます。出場しない種目は入力画面の「DNS（種目棄権）」で記録してください。メニュー「名簿から速報集計を作成」でこのシートが「種目 → 班 → 班内の順」に並んで作られます。採点済みの得点は引き継がれるので、大会中に選手を追加・変更しても作り直せます。'],
     ['行のルール', CONFIG.DATA_START_ROW - 1 + ' 行目は見出し、' + CONFIG.DATA_START_ROW + ' 行目以降がデータ。氏名が空欄の行は無視されます。行は必ず試技順に並べてください。'],
     [col(C.GROUP) + '：班', '組（例：1班）。入力画面の「組」プルダウンになります。'],
     [col(C.ORDER) + '：試技順', '数字または文字。'],
@@ -789,7 +789,7 @@ function liveApi_createManualSheet() {
     ['採点完了', '決定点に数値が入っている。得点と D/E/ND/SB/高校加点の内訳を表示し、ランキング対象。'],
     ['試技中', '決定点が未入力の選手のうち、' + currentUnit + 'にシートの上から最初の 1 名。オレンジ枠で強調。'],
     ['待機', 'それ以外の未入力の選手。'],
-    ['棄権など', '決定点に文字（棄権・DNS 等）が入っている。グレー表示・ランキング対象外。'],
+    ['DNS・棄権', '決定点に文字（DNS・棄権 等）が入っている。グレー表示・ランキング対象外。'],
     ['0 点の扱い', CONFIG.ZERO_SCORE_AS_EMPTY ? 'D と E が両方入っていれば 0 点として採点完了。どちらかが空欄で決定点が 0 のときは「未入力」として扱います。' : '決定点の 0 は採点完了として扱います。'],
     ['', ''],
 
@@ -798,8 +798,9 @@ function liveApi_createManualSheet() {
     ['② 選手を選ぶ', '「組」→「種目」→「選手」をプルダウンで選択。組・種目を選ぶと試技中の選手が自動で選ばれます。「◀ 前の選手／次の選手 ▶」でも移動可。選んだ組・種目は端末に記憶されます。'],
     ['③ 得点を入力', 'D / E / ND / 高校加点 を入力し、SB はボタンで有り／無しを切り替え。決定点がその場で計算表示されます。D と E は必須。'],
     ['④ 確定', '「確定して速報に反映」→ 確認 → OK。シートに書き込まれ、同じ組・種目の次の選手に自動で進みます。'],
-    ['修正・棄権・取消', '採点済みの選手を選ぶと得点の修正ができます。「棄権にする」で決定点が「棄権」に、「採点を取り消す」で D〜高校加点（と値の決定点）が消えます。'],
-    ['決定点が数式の場合', 'K 列の数式は残し、D〜高校加点だけを書き込みます。数式が無い行（棄権を取り消したときなど）には数式を入れ直します。'],
+    ['DNS（種目棄権）', '選手がその種目に出場しないときは「DNS（種目棄権）」を押します。決定点が「DNS」になり、ランキングの対象外になって次の選手に進みます。'],
+    ['修正・取消', '採点済みの選手を選ぶと得点の修正ができます。「採点を取り消す」「DNSを取り消す」で未採点に戻ります。'],
+    ['決定点が数式の場合', 'K 列の数式は残し、D〜高校加点だけを書き込みます。数式が無い行（DNS を取り消したときなど）には数式を入れ直します。'],
     ['複数台での入力', '一覧は 20 秒ごとに自動更新。種目ごとに分担して入力できます。最新状態は右上「更新」で即取得。'],
     ['エラーが出たとき', '「シートの行が変更されています」→ 入力中に行の挿入・並べ替えがあったため。「更新」を押してやり直してください（別の選手に書き込まれることはありません）。'],
     ['', ''],
@@ -868,31 +869,42 @@ function liveApi_createManualSheet() {
 
 /* ============================================================
  *  選手名簿 → 速報集計
- *  「選手名簿」シートに 1 選手 1 行で登録し、出場種目にチェック。
+ *  「選手名簿」シートに 1 選手 1 行で登録し、性別（男子／女子）を選ぶ。
+ *  男子は 6 種目・女子は 4 種目すべてに出場する前提で展開する。
+ *  出場しない種目は、入力画面の「DNS（種目棄権）」で記録する。
  *  メニュー「速報システム → 名簿から速報集計を作成」で
  *  速報集計を「種目 → 班 → 班内の順」に並べて作り直す。
  *  採点済みの得点（D〜高校加点・決定点）は 氏名×種目 で引き継ぐ。
  * ============================================================ */
 
 const ROSTER_SHEET_NAME = '選手名簿';
-const ROSTER_DEFAULT_EVENTS = ['ゆか', 'あん馬', 'つり輪', '跳馬', '平行棒', '鉄棒'];
-const ROSTER_FIXED_COLS = 4; // A:班 B:班内の順 C:所属 D:氏名、E列以降が種目
-const ROSTER_ROWS = 150;     // チェックボックスを用意する行数
+// 性別ごとの全種目（この順に速報集計へ並ぶ）。
+// 種目名ごとにランキングを出すため、男女で重なる ゆか・跳馬 は女子側の名前を分けている
+const ROSTER_EVENTS = {
+  '男子': ['ゆか', 'あん馬', 'つり輪', '跳馬', '平行棒', '鉄棒'],
+  '女子': ['女子跳馬', '段違い平行棒', '平均台', '女子ゆか']
+};
+const ROSTER_HEAD = ['班', '班内の順', '所属', '氏名', '性別']; // A〜E列
+const ROSTER_SEX_COL = 5;
+const ROSTER_ROWS = 150;     // 性別のプルダウンを用意する行数
 
 /** 「選手名簿」シートを作成。速報集計に選手がいれば名簿に取り込む。既にあれば開くだけ。 */
 function liveApi_createRosterSheet() {
   var ss = liveApi_getSpreadsheet_();
   var sheet = ss.getSheetByName(ROSTER_SHEET_NAME);
   if (sheet) {
+    var upgraded = liveApi_upgradeRoster_(sheet);
     ss.setActiveSheet(sheet);
-    liveApi_toast_('「' + ROSTER_SHEET_NAME + '」は既にあります。');
-    return 'exists';
+    liveApi_toast_(upgraded
+      ? '「' + ROSTER_SHEET_NAME + '」の種目チェック欄を「性別」に置き換えました。性別を確認してください。'
+      : '「' + ROSTER_SHEET_NAME + '」は既にあります。');
+    return upgraded ? 'upgraded' : 'exists';
   }
 
   // 既存の速報集計から選手と種目を取り込む
   var C = CONFIG.COLUMNS;
   var score = ss.getSheetByName(CONFIG.SCORE_SHEET_NAME);
-  var events = [], athletes = [], byKey = {};
+  var athletes = [], byKey = {};
   if (score && score.getLastRow() >= CONFIG.DATA_START_ROW) {
     var v = score.getRange(CONFIG.DATA_START_ROW, 1, score.getLastRow() - CONFIG.DATA_START_ROW + 1, C.SCORE).getDisplayValues();
     v.forEach(function (r) {
@@ -900,48 +912,40 @@ function liveApi_createRosterSheet() {
       if (!name) return;
       var ev = String(r[C.EVENT - 1]).trim();
       var group = String(r[C.GROUP - 1]).trim();
-      if (ev && events.indexOf(ev) === -1) events.push(ev);
       var k = group + '\u0001' + name;
       if (!byKey[k]) {
-        byKey[k] = { group: group, team: String(r[C.TEAM - 1]).trim(), name: name, events: {} };
+        byKey[k] = { group: group, team: String(r[C.TEAM - 1]).trim(), name: name, events: [] };
         athletes.push(byKey[k]);
       }
-      if (ev) byKey[k].events[ev] = true;
+      if (ev) byKey[k].events.push(ev);
     });
   }
-  if (!events.length) events = ROSTER_DEFAULT_EVENTS.slice();
 
   sheet = ss.insertSheet(ROSTER_SHEET_NAME, 0);
-  var width = ROSTER_FIXED_COLS + events.length;
-  var head = ['班', '班内の順', '所属', '氏名'].concat(events);
-  sheet.getRange(1, 1, 1, width).setValues([head])
+  var width = ROSTER_HEAD.length;
+  sheet.getRange(1, 1, 1, width).setValues([ROSTER_HEAD])
     .setFontWeight('bold').setBackground('#0f2342').setFontColor('#ffffff').setHorizontalAlignment('center');
-  sheet.getRange(1, ROSTER_FIXED_COLS + 1, 1, events.length).setBackground('#c2410c');
-  sheet.getRange(1, 1).setNote('1 選手 1 行で登録し、出場する種目にチェックを入れます。\n' +
-    '種目名は見出し（E1 以降）を書き換えて変更できます。列を右に足せば種目を追加できます。\n' +
-    '登録が終わったらメニュー「速報システム → 名簿から速報集計を作成」。');
 
   // 班ごとの順番を振って書き込み
   if (athletes.length) {
     var seq = {};
     var rows = athletes.map(function (a) {
       seq[a.group] = (seq[a.group] || 0) + 1;
-      return [a.group, seq[a.group], a.team, a.name].concat(events.map(function (ev) { return !!a.events[ev]; }));
+      return [a.group, seq[a.group], a.team, a.name].concat([liveApi_guessSex_(a.events)]);
     });
     sheet.getRange(2, 1, rows.length, width).setValues(rows);
   }
 
   var n = Math.max(ROSTER_ROWS, athletes.length + 50);
   if (sheet.getMaxRows() < n + 1) sheet.insertRowsAfter(sheet.getMaxRows(), n + 1 - sheet.getMaxRows());
-  sheet.getRange(2, ROSTER_FIXED_COLS + 1, n, events.length).insertCheckboxes();
+  liveApi_formatRosterSex_(sheet, n);
   sheet.getRange(2, 2, n, 1).setHorizontalAlignment('center');
   sheet.setFrozenRows(1);
-  sheet.setFrozenColumns(ROSTER_FIXED_COLS);
+  sheet.setFrozenColumns(4);
   sheet.setColumnWidth(1, 70);
   sheet.setColumnWidth(2, 70);
   sheet.setColumnWidth(3, 130);
   sheet.setColumnWidth(4, 140);
-  for (var i = 0; i < events.length; i++) sheet.setColumnWidth(ROSTER_FIXED_COLS + 1 + i, 70);
   // 交互の背景色で見やすく
   sheet.getRange(1, 1, n + 1, width).applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, true, false);
 
@@ -950,34 +954,68 @@ function liveApi_createRosterSheet() {
   return 'created: ' + athletes.length;
 }
 
+/** 種目名から性別を推定（男女どちらにもある種目しか無ければ空欄＝本人が選ぶ） */
+function liveApi_guessSex_(events) {
+  var has = function (list) { return events.some(function (ev) { return list.indexOf(ev) !== -1; }); };
+  if (has(ROSTER_EVENTS['女子'])) return '女子';
+  if (has(['あん馬', 'つり輪', '平行棒', '鉄棒'])) return '男子';
+  return '';
+}
+
+/** 性別列の見出しの注釈・プルダウン・列幅 */
+function liveApi_formatRosterSex_(sheet, n) {
+  sheet.getRange(1, 1).setNote('1 選手 1 行で登録し、性別を選びます。種目を選ぶ必要はありません。\n' +
+    '男子：' + ROSTER_EVENTS['男子'].join('・') + '\n女子：' + ROSTER_EVENTS['女子'].join('・') + '\n' +
+    '出場しない種目は、得点入力画面の「DNS（種目棄権）」で記録します。\n' +
+    '登録が終わったらメニュー「速報システム → 名簿から速報集計を作成」。');
+  sheet.getRange(2, ROSTER_SEX_COL, n, 1)
+    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(Object.keys(ROSTER_EVENTS), true).setAllowInvalid(false).build())
+    .setHorizontalAlignment('center');
+  sheet.setColumnWidth(ROSTER_SEX_COL, 80);
+}
+
+/** 旧形式（E 列以降が種目のチェック欄）の名簿を「性別」列に置き換える。置き換えたら true */
+function liveApi_upgradeRoster_(sheet) {
+  var lastCol = Math.max(sheet.getLastColumn(), ROSTER_SEX_COL);
+  var rows = Math.max(sheet.getLastRow(), 2);
+  var vals = sheet.getRange(1, 1, rows, lastCol).getValues();
+  if (String(vals[0][ROSTER_SEX_COL - 1]).trim() === '性別') return false;
+
+  // 見出しがあり、中身がチェック（TRUE/FALSE）だけの列＝旧形式の種目列
+  var old = [];
+  for (var c = ROSTER_SEX_COL - 1; c < lastCol; c++) {
+    var body = vals.slice(1).map(function (r) { return r[c]; });
+    if (String(vals[0][c]).trim() && body.some(function (x) { return typeof x === 'boolean'; }) &&
+        body.every(function (x) { return x === '' || typeof x === 'boolean'; })) old.push(c);
+  }
+  var sex = vals.slice(1).map(function (r) {
+    if (!String(r[3]).trim()) return [''];
+    return [liveApi_guessSex_(old.filter(function (c) { return r[c] === true; }).map(function (c) { return String(vals[0][c]).trim(); }))];
+  });
+
+  sheet.insertColumnAfter(ROSTER_SEX_COL - 1);
+  for (var i = old.length - 1; i >= 0; i--) sheet.deleteColumn(old[i] + 2); // 1 始まり＋挿入した 1 列分
+  sheet.getRange(1, ROSTER_SEX_COL).setValue('性別');
+  sheet.getRange(2, ROSTER_SEX_COL, sex.length, 1).setValues(sex);
+  liveApi_formatRosterSex_(sheet, Math.min(Math.max(ROSTER_ROWS, rows + 50), sheet.getMaxRows() - 1));
+  return true;
+}
+
 /** 名簿の内容を読み取る */
 function liveApi_readRoster_(sheet) {
-  var lastCol = sheet.getLastColumn();
+  liveApi_upgradeRoster_(sheet);
   var lastRow = sheet.getLastRow();
-  if (lastCol <= ROSTER_FIXED_COLS) throw new Error('「' + ROSTER_SHEET_NAME + '」の E 列以降に種目名がありません。');
-  var head = sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0];
-  var events = [];
-  for (var c = ROSTER_FIXED_COLS; c < lastCol; c++) {
-    var ev = String(head[c]).trim();
-    if (ev) events.push({ name: ev, idx: c });
-  }
-  if (!events.length) throw new Error('「' + ROSTER_SHEET_NAME + '」の E 列以降に種目名がありません。');
-
-  var athletes = [], seen = {}, dup = [];
+  var athletes = [], seen = {}, dup = [], noSex = [];
   if (lastRow >= 2) {
-    var vals = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+    var vals = sheet.getRange(2, 1, lastRow - 1, ROSTER_SEX_COL).getValues();
     vals.forEach(function (r, i) {
       var name = String(r[3]).trim();
       if (!name) return;
       if (seen[name]) dup.push(name);
       seen[name] = true;
-      var on = events.filter(function (ev) {
-        var x = r[ev.idx];
-        if (x === true) return true;
-        if (x === false || x === null || x === '') return false;
-        var s = String(x).trim().toLowerCase();
-        return s !== '' && ['false', '0', '×', 'x', '-', '－', 'no'].indexOf(s) === -1;
-      }).map(function (ev) { return ev.name; });
+      var s = String(r[ROSTER_SEX_COL - 1]).trim();
+      var sex = s.charAt(0) === '男' ? '男子' : s.charAt(0) === '女' ? '女子' : '';
+      if (!sex) noSex.push(name);
       var ord = r[1];
       athletes.push({
         group: String(r[0]).trim(),
@@ -985,7 +1023,8 @@ function liveApi_readRoster_(sheet) {
         line: i,
         team: String(r[2]).trim(),
         name: name,
-        events: on
+        sex: sex,
+        events: ROSTER_EVENTS[sex] || []
       });
     });
   }
@@ -993,7 +1032,15 @@ function liveApi_readRoster_(sheet) {
     throw new Error('「' + ROSTER_SHEET_NAME + '」に同じ氏名が複数あります：' + dup.join('、') +
       '\n同姓同名の場合は「山田 太郎(2年)」のように区別できる名前にしてください。');
   }
-  return { events: events.map(function (e) { return e.name; }), athletes: athletes };
+  if (noSex.length) {
+    throw new Error('「' + ROSTER_SHEET_NAME + '」の E 列「性別」が選ばれていない選手がいます：' + noSex.join('、') +
+      '\n男子か女子を選んでから、もう一度実行してください。');
+  }
+  var events = [];
+  Object.keys(ROSTER_EVENTS).forEach(function (sex) {
+    if (athletes.some(function (a) { return a.sex === sex; })) events = events.concat(ROSTER_EVENTS[sex]);
+  });
+  return { events: events, athletes: athletes };
 }
 
 /** 名簿から速報集計を作り直す（採点済みの得点は引き継ぐ） */
@@ -1016,7 +1063,7 @@ function liveApi_buildScoreFromRoster() {
   var groupOrder = {};
   data.athletes.forEach(function (a) { if (!(a.group in groupOrder)) groupOrder[a.group] = Object.keys(groupOrder).length; });
   var sorted = data.athletes.slice().sort(function (a, b) {
-    return (groupOrder[a.group] - groupOrder[b.group]) || (a.order - b.order) || (a.line - b.line);
+    return (groupOrder[a.group] - groupOrder[b.group]) || (a.order === b.order ? 0 : a.order - b.order) || (a.line - b.line);
   });
 
   // 種目 → 班 → 班内の順 で並べる
@@ -1027,7 +1074,7 @@ function liveApi_buildScoreFromRoster() {
       if (a.events.indexOf(ev) !== -1) list.push({ a: a, event: ev, order: ++n });
     });
   });
-  if (!list.length) { say('出場種目にチェックが入っている選手がいません。'); return 'empty'; }
+  if (!list.length) { say('「' + ROSTER_SHEET_NAME + '」に選手が登録されていません。'); return 'empty'; }
 
   var C = CONFIG.COLUMNS;
   var start = CONFIG.DATA_START_ROW;
@@ -1051,7 +1098,9 @@ function liveApi_buildScoreFromRoster() {
   var preLost = lostOf(pre.keep);
   if (ui) {
     var msg = '「' + CONFIG.SCORE_SHEET_NAME + '」を名簿から作り直します。\n\n' +
-      '・' + data.athletes.length + ' 名 / ' + list.length + ' 試技（' + data.events.join('・') + '）\n' +
+      '・' + Object.keys(ROSTER_EVENTS).map(function (sex) {
+        return sex + ' ' + data.athletes.filter(function (a) { return a.sex === sex; }).length + ' 名';
+      }).join('、') + ' / ' + list.length + ' 試技（' + data.events.join('・') + '）\n' +
       '・採点済みの得点 ' + (pre.count - preLost.length) + ' 件は引き継ぎます。';
     if (preLost.length) {
       msg += '\n\n⚠ 次の ' + preLost.length + ' 件は名簿に無いため得点が消えます：\n' + preLost.slice(0, 15).join('\n') +
