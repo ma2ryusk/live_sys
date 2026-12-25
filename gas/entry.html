@@ -179,7 +179,7 @@ main{flex:1;padding:14px 12px 12px;display:flex;flex-direction:column;gap:14px;m
         <form id="scoreForm" class="body" autocomplete="off">
           <div class="grid">
             <div class="fld big"><label for="fD">Dスコア</label><input id="fD" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
-            <div class="fld big"><label for="fE">Eスコア</label><input id="fE" inputmode="decimal" enterkeyhint="next" placeholder="0.00"></div>
+            <div class="fld big"><label for="fE">Eスコア</label><input id="fE" inputmode="decimal" enterkeyhint="next" placeholder="0.000"></div>
             <div class="fld"><label for="fND">ND（減点）</label><input id="fND" inputmode="decimal" enterkeyhint="next" placeholder="0.0"></div>
             <div class="fld"><span class="lb" id="lbSB">SB（+0.1）</span>
               <div class="sb" role="group" aria-labelledby="lbSB"><button type="button" id="fSBoff" aria-pressed="true">無し</button><button type="button" id="fSBon" aria-pressed="false">有り</button></div>
@@ -492,6 +492,23 @@ main{flex:1;padding:14px 12px 12px;display:flex;flex-direction:column;gap:14px;m
 
   /* ---------- form ---------- */
   var FIELDS = ['fD', 'fE', 'fND', 'fHB'];
+  var DIGITS = { fD: 1, fE: 3, fND: 1, fHB: 1 }; // 入力できる小数の桁数
+
+  // 入力中：決められた桁数を超えた小数は入らないようにする
+  function limitDigits(id) {
+    var el = $(id), s = half(el.value), dot = s.indexOf('.');
+    if (dot === -1 || s.length - dot - 1 <= DIGITS[id]) return;
+    var pos = el.selectionStart;
+    el.value = s.slice(0, dot + 1 + DIGITS[id]);
+    pos = Math.min(pos, el.value.length);
+    el.setSelectionRange(pos, pos);
+  }
+  // 欄を離れたとき：桁数をそろえる（5 → 5.0）
+  function padDigits(id) {
+    limitDigits(id);
+    var n = num(half($(id).value));
+    if (n !== null) $(id).value = fmtFixed(id === 'fND' ? Math.abs(n) : n, DIGITS[id]);
+  }
   var SB_VALUE = 0.1;
   function setSB(on) {
     $('fSBon').setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -500,9 +517,9 @@ main{flex:1;padding:14px 12px 12px;display:flex;flex-direction:column;gap:14px;m
   function sbOn() { return $('fSBon').getAttribute('aria-pressed') === 'true'; }
 
   function fillForm(a) {
-    function v(x) { var n = num(x); return n === null ? '' : String(n); }
+    function v(x, id) { var n = num(x); return n === null ? '' : fmtFixed(n, DIGITS[id]); }
     if (a && a.status !== 'skip') { // シートに途中まで入っている値もそのまま表示する
-      $('fD').value = v(a.d); $('fE').value = v(a.e); $('fND').value = v(a.nd); setSB(Number(a.sb) > 0); $('fHB').value = v(a.hb);
+      $('fD').value = v(a.d, 'fD'); $('fE').value = v(a.e, 'fE'); $('fND').value = v(a.nd, 'fND'); setSB(Number(a.sb) > 0); $('fHB').value = v(a.hb, 'fHB');
     } else {
       FIELDS.forEach(function (id) { $(id).value = ''; });
       setSB(false);
@@ -637,7 +654,11 @@ main{flex:1;padding:14px 12px 12px;display:flex;flex-direction:column;gap:14px;m
 
   FIELDS.forEach(function (id, i) {
     var el = $(id);
-    el.addEventListener('input', function () { state.dirty = true; updateTotal(); });
+    el.addEventListener('input', function (e) {
+      if (!e.isComposing) limitDigits(id); // 日本語入力の変換中は触らない（欄を離れたときに整える）
+      state.dirty = true; updateTotal();
+    });
+    el.addEventListener('blur', function () { padDigits(id); updateTotal(); });
     el.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -653,11 +674,12 @@ main{flex:1;padding:14px 12px 12px;display:flex;flex-direction:column;gap:14px;m
     if (state.busy) return;
     var a = selected();
     if (!a) return;
+    FIELDS.forEach(padDigits);
     var v = readForm();
     if (!v.ok) { toast('D と E は必須です。数値で入力してください。', false); return; }
     var total = computeTotal(v);
     var msg = a.name + '（' + (a.group ? a.group + ' ' : '') + a.event + '）\n' +
-      'D ' + fmtFixed(v.d, 1) + ' / E ' + fmtFixed(v.e, 2) + '\nND ' + v.nd + ' / SB ' + (v.sb > 0 ? '有り' : '無し') + ' / 高校加点 ' + v.hb +
+      'D ' + fmtFixed(v.d, 1) + ' / E ' + fmtFixed(v.e, 3) + '\nND ' + fmtFixed(v.nd, 1) + ' / SB ' + (v.sb > 0 ? '有り' : '無し') + ' / 高校加点 ' + fmtFixed(v.hb, 1) +
       '\n\n' + (a.status === 'done' ? '採点済みの得点を上書きします。' : 'この得点で確定しますか？');
     ask(msg, a.status === 'done' ? '上書きする' : '確定する', fmt3(total)).then(function (yes) {
       if (yes) submit('score', { d: v.d, e: v.e, nd: v.nd, sb: v.sb, hb: v.hb });
