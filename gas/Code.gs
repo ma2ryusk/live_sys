@@ -632,13 +632,13 @@ function liveApi_scoreFormula_(row) {
     c(C.D) + '+' + c(C.E) + '-' + c(C.ND) + '+' + c(C.SB) + '+' + c(C.HB) + '))';
 }
 
-/** 表示形式：D は小数1桁、E は小数2桁、決定点は小数3桁 */
+/** 表示形式：D は小数1桁、E は小数3桁、決定点は小数3桁 */
 function liveApi_applyScoreFormats_(sheet) {
   var C = CONFIG.COLUMNS;
   var start = CONFIG.DATA_START_ROW;
   var rows = Math.max(sheet.getMaxRows() - start + 1, 1);
   sheet.getRange(start, C.D, rows, 1).setNumberFormat('0.0');
-  sheet.getRange(start, C.E, rows, 1).setNumberFormat('0.00');
+  sheet.getRange(start, C.E, rows, 1).setNumberFormat('0.000');
   [C.ND, C.SB, C.HB].forEach(function (col) {
     sheet.getRange(start, col, rows, 1).setNumberFormat('0.0##');
   });
@@ -778,7 +778,7 @@ function liveApi_createManualSheet() {
     [col(C.NAME) + '：氏名', '必須。空欄の行は読み飛ばされます。'],
     [col(C.EVENT) + '：種目', 'ゆか・あん馬 など。入力画面の「種目」プルダウンになります。'],
     [col(C.D) + '：Dスコア', '小数 1 桁表示。入力範囲 ' + L.D[0] + '〜' + L.D[1] + '。'],
-    [col(C.E) + '：Eスコア', '小数 2 桁表示。入力範囲 ' + L.E[0] + '〜' + L.E[1] + '。'],
+    [col(C.E) + '：Eスコア', '小数 3 桁表示。入力範囲 ' + L.E[0] + '〜' + L.E[1] + '。'],
     [col(C.ND) + '：ND（減点）', '正の値で入力（マイナス付きで入力しても正の値として扱います）。入力範囲 0〜' + L.ND[1] + '。'],
     [col(C.SB) + '：SB（加点）', '入力画面では「有り（+' + sbv + '）／無し」のボタンで切り替え。'],
     [col(C.HB) + '：高校加点', '入力範囲 ' + L.HB[0] + '〜' + L.HB[1] + '。'],

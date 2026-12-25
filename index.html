@@ -885,7 +885,7 @@ main{flex:1;padding:18px 12px 12px;display:flex;flex-direction:column;gap:22px;m
       else if (n === null || n === 0) cls = 'zero';
       else if (k === 'nd') cls = 'neg';
       else cls = 'pos';
-      const txt = k === 'd' ? fmtFixed(v, 1) : k === 'e' ? fmtFixed(v, 2) : fmtSub(v);
+      const txt = k === 'd' ? fmtFixed(v, 1) : k === 'e' ? fmtFixed(v, 3) : fmtSub(v);
       return `<span class="${cls}">${label}<b>${esc(txt)}</b></span>`;
     }).join('') + '</div>';
   }
@@ -972,7 +972,7 @@ main{flex:1;padding:18px 12px 12px;display:flex;flex-direction:column;gap:22px;m
         return `<div class="rk${top}${flash}"><div class="rk-badge${r}"><b>${rank}</b>位</div>` +
           `<div class="rk-main"><div class="rk-name">${esc(a.name)}</div><div class="rk-sub">${sub}</div></div>` +
           `<div class="rk-right"><div class="rk-score">${fmtScore(a.score)}</div>` +
-          `<div class="rk-de">D ${esc(fmtFixed(a.d, 1))} / E ${esc(fmtFixed(a.e, 2))}</div></div></div>`;
+          `<div class="rk-de">D ${esc(fmtFixed(a.d, 1))} / E ${esc(fmtFixed(a.e, 3))}</div></div></div>`;
       }).join('') + '</div></section>';
     }
     return html;
