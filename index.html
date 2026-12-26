@@ -94,6 +94,10 @@ button{font:inherit;color:inherit;-webkit-appearance:none;appearance:none}
 }
 .toggle:focus-visible{outline-offset:-3px}
 .toggle .ar{font-size:9px}
+.player-bar{display:flex}
+.player-bar .toggle{flex:1;min-width:0}
+.toggle svg{width:14px;height:14px;flex-shrink:0}
+.player-sticky.collapsed .big-open{display:none}
 
 /* ---------- Ticker ---------- */
 .ticker:empty{display:none}
@@ -326,8 +330,68 @@ main{flex:1;padding:18px 12px 12px;display:flex;flex-direction:column;gap:22px;m
   .score{font-size:42px}
 }
 
+/* ==========================================================
+ *  映像を大きく表示
+ *  動画を読み込み直さないよう、映像の枠をそのまま画面いっぱいに広げる
+ * ========================================================== */
+.big-top,.big-band,.big-show{display:none}
+.big-lock{overflow:hidden}
+.player-sticky.big{
+  position:fixed;inset:0;z-index:1000;width:100%;height:100vh;height:100dvh;
+  background:var(--primary);
+  display:flex;flex-direction:column;justify-content:center;
+}
+.big .player-bar,.big .ticker{display:none}
+.player-sticky.big .player-box{width:100%;max-width:none;margin:0 auto;flex-shrink:0}
+.big .big-top{
+  position:absolute;z-index:2;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;pointer-events:none;
+  padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left));
+}
+.big-top [hidden]{display:none}
+.big-close,.big-show{
+  align-items:center;gap:5px;min-height:40px;padding:0 14px;border:0;border-radius:20px;
+  background:var(--primary-2);color:#fff;font-size:13px;font-weight:700;cursor:pointer;
+}
+.big-close{display:flex;margin-left:auto;pointer-events:auto}
+.big .big-band{display:block;color:#fff}
+.big-cell{padding:14px 18px;display:flex;align-items:center;gap:14px;min-width:0}
+.big-cell+.big-cell{border-top:1px solid rgba(255,255,255,.18)}
+.big-who{flex:1;min-width:0}
+.big-lb{font-size:12px;color:#b8c7dc;line-height:1.4}
+.big-nm{font-size:17px;font-weight:800;line-height:1.35}
+.big-lb,.big-nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.big-sc{font-family:var(--num);font-size:38px;font-weight:700;line-height:1;color:#fb923c;font-variant-numeric:tabular-nums}
+.big-cell.new{animation:bigNew 2.4s ease-out}
+@keyframes bigNew{0%,35%{background:var(--accent-deep)}100%{background:transparent}}
+.big-cell.new :is(.big-lb,.big-sc){animation:bigNewText 2.4s ease-out}
+@keyframes bigNewText{0%,50%{color:#fff}}
+.big-hide{display:none}
+@media (orientation:landscape){
+  .player-sticky.big{background:#081428}
+  .player-sticky.big .player-box{width:min(100%,calc(100vh * 16 / 9));width:min(100%,calc(100dvh * 16 / 9))}
+  .big .big-band{
+    position:absolute;z-index:1;left:0;right:0;bottom:0;display:flex;align-items:center;cursor:pointer;
+    background:rgba(15,35,66,.88);
+    padding:0 max(8px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px,env(safe-area-inset-left));
+  }
+  #bigCells{flex:1;min-width:0;display:flex;justify-content:space-between}
+  .big-cell{padding:7px 10px}
+  .big-cell+.big-cell{border-top:0;text-align:right}
+  .big-nm{font-size:16px}
+  .big-sc{font-size:32px}
+  .big-hide{
+    display:block;flex-shrink:0;border:0;background:none;color:#dbe6f5;
+    font-size:12.5px;font-weight:700;min-height:44px;padding:0 8px;cursor:pointer;
+  }
+  .big.band-off .big-band{display:none}
+  .big.band-off .big-show{
+    display:flex;position:absolute;z-index:1;
+    left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));
+  }
+}
+
 @media (prefers-reduced-motion:reduce){
-  .badge-live,.card.flash,.rk.flash,.tick.new,.refresh.spin svg{animation:none}
+  .badge-live,.big-cell.new,.big-cell.new *,.card.flash,.rk.flash,.tick.new,.refresh.spin svg{animation:none}
 }
 </style>
 </head>
@@ -357,7 +421,22 @@ main{flex:1;padding:18px 12px 12px;display:flex;flex-direction:column;gap:22px;m
           <div id="playerSlot"></div>
         </div>
       </div>
-      <button id="toggleBtn" class="toggle" type="button" aria-expanded="true"></button>
+      <div class="player-bar">
+        <button id="toggleBtn" class="toggle" type="button" aria-expanded="true"></button>
+        <button id="bigOpen" class="toggle big-open" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6"/></svg>映像を大きく表示
+        </button>
+      </div>
+      <div class="big-top">
+        <span id="bigBadge" class="badge badge-live" hidden>LIVE</span>
+        <span id="bigReconnect" class="reconnect" hidden>再接続中…</span>
+        <button id="bigClose" class="big-close" type="button"><span aria-hidden="true">✕</span>閉じる</button>
+      </div>
+      <div id="bigBand" class="big-band">
+        <div id="bigCells" aria-live="polite"></div>
+        <button id="bigHide" class="big-hide" type="button">隠す</button>
+      </div>
+      <button id="bigShow" class="big-show" type="button" aria-label="得点を表示">得点</button>
       <div id="ticker" class="ticker" aria-live="polite"></div>
     </section>
     <aside id="side" class="side" aria-label="試技中の選手と連絡事項"></aside>
@@ -418,6 +497,13 @@ main{flex:1;padding:18px 12px 12px;display:flex;flex-direction:column;gap:22px;m
     playerSticky: $('playerSticky'),
     playerSlot: $('playerSlot'),
     toggle: $('toggleBtn'),
+    bigOpen: $('bigOpen'),
+    bigClose: $('bigClose'),
+    bigBadge: $('bigBadge'),
+    bigReconnect: $('bigReconnect'),
+    bigBand: $('bigBand'),
+    bigCells: $('bigCells'),
+    bigShow: $('bigShow'),
     ticker: $('ticker'),
     filters: $('filters'),
     eventChips: $('eventChips'),
@@ -439,7 +525,9 @@ main{flex:1;padding:18px 12px 12px;display:flex;flex-direction:column;gap:22px;m
     ticker: [],
     flashKeys: new Set(),
     embedId: null, // null: 何も無い / '': プレースホルダー / 'xxxx': 埋め込み中の動画ID
-    lastHtml: { content: '', events: '', groups: '', side: '' }
+    big: false,        // 「映像を大きく表示」中か
+    latestKey: null,   // 最後に得点が入った（変わった）選手
+    lastHtml: { content: '', events: '', groups: '', side: '', big: '' }
   };
 
   let inflight = null;
@@ -652,9 +740,13 @@ main{flex:1;padding:18px 12px 12px;display:flex;flex-direction:column;gap:22px;m
     if (state.ticker.length !== before && !updates.length) renderTicker();
 
     state.flashKeys = new Set(updates.map((a) => a.key));
-    if (updates.length) pushTicker(updates);
+    if (updates.length) {
+      state.latestKey = updates[updates.length - 1].key;
+      pushTicker(updates);
+    }
 
     renderPlayer();
+    renderBig();
     renderFilters();
     renderContent();
     state.flashKeys = new Set(); // フラッシュは更新直後の描画のみ
@@ -681,6 +773,8 @@ main{flex:1;padding:18px 12px 12px;display:flex;flex-direction:column;gap:22px;m
 
     els.updated.textContent = state.lastSuccess ? `更新 ${hms(state.lastSuccess)}` : '';
     els.reconnect.hidden = state.online;
+    els.bigBadge.hidden = status !== 'LIVE';
+    els.bigReconnect.hidden = state.online;
   }
 
   /* ==========================================================
@@ -744,6 +838,82 @@ main{flex:1;padding:18px 12px 12px;display:flex;flex-direction:column;gap:22px;m
     const s = els.playerSlot.querySelector('.ph-sub');
     if (m && m.textContent !== main) m.textContent = main;
     if (s && s.textContent !== sub) s.textContent = sub;
+  }
+
+  /* ==========================================================
+   *  映像を大きく表示
+   * ========================================================== */
+  // 帯に出す種目は1つ：絞り込み中ならその範囲、なければ最後に得点が入った種目
+  function renderBig() {
+    if (!state.big) return;
+    const list = filtered();
+    const latest = list.find((a) => a.key === state.latestKey && a.status === 'done');
+    const lead = latest || list.find((a) => a.status === 'current') || list[list.length - 1];
+    let html = '';
+    if (!lead) {
+      html = '<div class="big-cell"><div class="big-who"><div class="big-lb">選手データを待っています</div></div></div>';
+    } else {
+      const arr = list.filter((a) => a.event === lead.event);
+      const cur = arr.find((a) => a.status === 'current');
+      const last = latest || arr.filter((a) => a.status === 'done').pop();
+      const cell = (label, name, score, isNew) =>
+        `<div class="big-cell${isNew ? ' new' : ''}"><div class="big-who"><div class="big-lb">${esc(label)}</div>` +
+        `<div class="big-nm">${esc(name)}</div></div>${score ? `<div class="big-sc">${score}</div>` : ''}</div>`;
+      html = cur
+        ? cell(['試技中', cur.event].filter(Boolean).join('・'), cur.name)
+        : cell(lead.event || '試技中', arr.every(isFinished) ? '全員の採点が終わりました' : '次の選手を待っています');
+      if (last) html += cell('直前の得点', last.name, fmtScore(last.score), state.flashKeys.has(last.key));
+    }
+    if (state.lastHtml.big !== html) {
+      els.bigCells.innerHTML = html;
+      state.lastHtml.big = html;
+    }
+  }
+
+  const bigBehind = document.querySelectorAll('.hdr,.side,.tabs,.filters,#content,.ftr');
+  let bigScrollY = 0;
+  let bigNative = false; // ブラウザの全画面機能を使えているか（iPhone は使えない）
+
+  function setBig(on) {
+    if (state.big === on) return;
+    if (on) bigScrollY = window.scrollY;
+    state.big = on;
+    els.playerSticky.classList.toggle('big', on);
+    els.playerSticky.classList.remove('band-off');
+    document.documentElement.classList.toggle('big-lock', on);
+    bigBehind.forEach((el) => { el.inert = on; });
+    if (on) {
+      state.lastHtml.big = '';
+      renderBig();
+      els.bigClose.focus({ preventScroll: true });
+      const req = els.playerSticky.requestFullscreen || els.playerSticky.webkitRequestFullscreen;
+      if (req) {
+        // 使えない・断られたときは、ページ内いっぱいの表示のまま続ける
+        try { Promise.resolve(req.call(els.playerSticky)).catch(() => {}); } catch (e) { /* 同上 */ }
+      }
+    } else {
+      if (fullscreenEl()) {
+        try { Promise.resolve((document.exitFullscreen || document.webkitExitFullscreen).call(document)).catch(() => {}); } catch (e) { /* 閉じる処理は続ける */ }
+      }
+      bigNative = false;
+      window.scrollTo(0, bigScrollY);
+      els.bigOpen.focus({ preventScroll: true });
+    }
+  }
+  function fullscreenEl() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  // 端末の「戻る」などで全画面が解除されたら、元の画面に戻す
+  function onFullscreenChange() {
+    const el = fullscreenEl();
+    if (el === els.playerSticky) {
+      bigNative = true;
+      if (!state.big) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else if (!el && bigNative) {
+      setBig(false);
+    }
+  }
+  function setBand(show) {
+    els.playerSticky.classList.toggle('band-off', !show);
+    (show ? els.bigClose : els.bigShow).focus({ preventScroll: true });
   }
 
   /* ==========================================================
@@ -1107,6 +1277,17 @@ main{flex:1;padding:18px 12px 12px;display:flex;flex-direction:column;gap:22px;m
     applyCollapsed();
     renderPlayer();
   });
+
+  els.bigOpen.addEventListener('click', () => setBig(true));
+  els.bigClose.addEventListener('click', () => setBig(false));
+  // 横向きのときだけ、帯が映像に重なるのでタップで隠せる
+  els.bigBand.addEventListener('click', () => {
+    if (window.matchMedia('(orientation:landscape)').matches) setBand(false);
+  });
+  els.bigShow.addEventListener('click', () => setBand(true));
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setBig(false); });
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 
   els.refresh.addEventListener('click', async () => {
     if (els.refresh.disabled) return;
